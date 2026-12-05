@@ -302,6 +302,31 @@ html, body {
   pointer-events: none;
 }
 
+#bgm-toggle {
+  position: absolute;
+  right: 18px;
+  bottom: 14px;
+  z-index: 35;
+  background: rgba(14, 11, 22, 0.92);
+  border: 2px solid #594b78;
+  box-shadow: inset 0 0 0 2px #090710, 3px 3px 0 rgba(0, 0, 0, 0.6);
+  padding: 5px 12px;
+  font-family: "VT323", monospace;
+  font-size: 21px;
+  color: #efe7d8;
+  cursor: pointer;
+}
+
+#bgm-toggle:hover {
+  border-color: #d9b368;
+  color: #fae2a8;
+}
+
+#bgm-toggle.muted {
+  border-color: #4a3a45;
+  color: #8f849c;
+}
+
 kbd {
   display: inline-block;
   background: #231d33;

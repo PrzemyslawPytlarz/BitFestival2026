@@ -5,6 +5,8 @@
 
   const VIEW_W = 1280;
   const VIEW_H = 720;
+  // Skrót perspektywiczny osi Y (widok od przodu pod kątem ~48° — ruch góra/dół i po skosie odpowiada rzutowi płaszczyzny XY)
+  const PERSP_Y_SCALE = 0.66;
 
   // Biblioteka: ponad 2x większa w obu osiach niż ekran 1280x720
   const LIB_W = 2880;
@@ -44,6 +46,647 @@
   const cutsceneCaptionEl = document.getElementById("cutscene-caption");
   const cutsceneAssetHintEl = document.getElementById("cutscene-asset-hint");
   const cutsceneContinueBtn = document.getElementById("cutscene-continue-btn");
+  const bgmToggleBtn = document.getElementById("bgm-toggle");
+
+  // ============================================================================
+  // SILNIK ŚCIEŻKI DŹWIĘKOWEJ (Dual-Deck Equal-Power Crossfade Loop & Scene Fade)
+  // Płynne zapętlenie bez nagłego ucięcia oraz płynne przejście Biblioteka <-> Księga I
+  // ============================================================================
+  const BGM_TRACKS = {
+    library: {
+      src: "../soundtracks/biblioteka_10657.mp3",
+      baseVolume: 0.42,
+      loopStart: 0.0,
+      loopTriggerAt: 85.0, // dur ~91.48s, lastStrong ~90.5s -> 5.5s miękkiego przenikania
+      loopFadeSec: 5.5
+    },
+    forest: {
+      src: "../soundtracks/ksiega1_czerwony_kapturek_8853.mp3",
+      baseVolume: 0.44,
+      loopStart: 0.0,
+      loopTriggerAt: 187.0, // dur ~197.45s, lastStrong ~193.0s -> 6.0s miękkiego przenikania
+      loopFadeSec: 6.0
+    }
+  };
+
+  function createAudioDeck(src) {
+    const a = new Audio(src);
+    a.preload = "auto";
+    a.loop = false;
+    a.volume = 0;
+    return {
+      audio: a,
+      gain: 0, // znormalizowany poziom [0..1] przed skalowaniem baseVolume
+      targetGain: 0,
+      fadeRate: 0,
+      baseVolume: 0.42,
+      trackKey: null,
+      loopTriggered: false
+    };
+  }
+
+  const bgmState = {
+    unlocked: false,
+    muted: false,
+    currentTrackKey: "library",
+    decks: [], // wszystkie aktywne / wyciszane decki (każdy tor ma własne 2 decki A/B)
+    trackPools: {
+      library: [createAudioDeck(BGM_TRACKS.library.src), createAudioDeck(BGM_TRACKS.library.src)],
+      forest: [createAudioDeck(BGM_TRACKS.forest.src), createAudioDeck(BGM_TRACKS.forest.src)]
+    },
+    activeDeck: null
+  };
+
+  for (const [key, pool] of Object.entries(bgmState.trackPools)) {
+    for (const d of pool) {
+      d.trackKey = key;
+      d.baseVolume = BGM_TRACKS[key].baseVolume;
+      bgmState.decks.push(d);
+    }
+  }
+
+  function updateBgmToggleUi() {
+    if (!bgmToggleBtn) return;
+    bgmToggleBtn.classList.toggle("muted", bgmState.muted);
+    bgmToggleBtn.innerHTML = bgmState.muted
+      ? `♪ Dźwięk: WYŁ <kbd>M</kbd>`
+      : `♪ Dźwięk: WŁ <kbd>M</kbd>`;
+  }
+
+  function applyDeckVolume(deck) {
+    // Krzywa równomocowa (sinusoidalna): łagodne przejścia bez spadku głośności w połowie crossfade'u
+    const curved = Math.sin(Math.max(0, Math.min(1, deck.gain)) * Math.PI * 0.5);
+    const vol = bgmState.muted ? 0 : Math.max(0, Math.min(1, curved * deck.baseVolume));
+    try {
+      deck.audio.volume = vol;
+    } catch {
+      // ignoruj błędy urządzeń bez audio
+    }
+  }
+
+  function startDeck(trackKey, fadeInSec = 1.8, startTime = 0) {
+    const cfg = BGM_TRACKS[trackKey];
+    const pool = bgmState.trackPools[trackKey];
+    if (!cfg || !pool) return null;
+
+    // Wybierz wolny deck (inny niż aktualnie grający z tego samego utworu)
+    const deck = pool.find((d) => d !== bgmState.activeDeck) || pool[0];
+    deck.trackKey = trackKey;
+    deck.baseVolume = cfg.baseVolume;
+    deck.loopTriggered = false;
+    deck.gain = 0;
+    deck.targetGain = 1;
+    deck.fadeRate = fadeInSec > 0 ? 1 / fadeInSec : 100;
+
+    try {
+      deck.audio.currentTime = startTime;
+    } catch {
+      // currentTime może być niedostępne przed załadowaniem metadanych
+    }
+    applyDeckVolume(deck);
+    const p = deck.audio.play();
+    if (p && typeof p.catch === "function") {
+      p.catch(() => {
+        // Autoplay zablokowany przed pierwszym kliknięciem — odblokujemy przy następnym zdarzeniu
+        bgmState.unlocked = false;
+      });
+    }
+    bgmState.activeDeck = deck;
+    return deck;
+  }
+
+  function fadeOutAllExcept(keepDeck, fadeOutSec = 2.4) {
+    for (const d of bgmState.decks) {
+      if (d === keepDeck) continue;
+      if (d.gain > 0.001 || !d.audio.paused) {
+        d.targetGain = 0;
+        d.fadeRate = fadeOutSec > 0 ? Math.max(d.fadeRate, 1 / fadeOutSec) : 100;
+      }
+    }
+  }
+
+  function setBgmTrack(trackKey, crossfadeSec = 2.4) {
+    if (!BGM_TRACKS[trackKey]) return;
+    const prevKey = bgmState.currentTrackKey;
+    bgmState.currentTrackKey = trackKey;
+    if (!bgmState.unlocked) return;
+
+    // Jeśli ten sam utwór już gra płynnie (np. Prolog -> Biblioteka), nie przerywaj go!
+    if (
+      prevKey === trackKey &&
+      bgmState.activeDeck &&
+      bgmState.activeDeck.trackKey === trackKey &&
+      !bgmState.activeDeck.audio.paused
+    ) {
+      return;
+    }
+
+    const cfg = BGM_TRACKS[trackKey];
+    const nextDeck = startDeck(trackKey, crossfadeSec, cfg.loopStart);
+    fadeOutAllExcept(nextDeck, crossfadeSec);
+  }
+
+  function unlockBgm() {
+    ensureSfxCtx();
+    if (bgmState.unlocked && bgmState.activeDeck && !bgmState.activeDeck.audio.paused) return;
+    bgmState.unlocked = true;
+    const cfg = BGM_TRACKS[bgmState.currentTrackKey];
+    if (!cfg) return;
+    const deck = startDeck(bgmState.currentTrackKey, 1.8, cfg.loopStart);
+    fadeOutAllExcept(deck, 1.5);
+  }
+
+  function toggleBgmMute() {
+    bgmState.muted = !bgmState.muted;
+    if (!bgmState.muted) {
+      if (!bgmState.unlocked) unlockBgm();
+      else ensureSfxCtx();
+      playUiSelect();
+    }
+    for (const d of bgmState.decks) applyDeckVolume(d);
+    updateBgmToggleUi();
+  }
+
+  function updateBgm(dt) {
+    if (!bgmState.unlocked) return;
+
+    // 1. Sprawdź, czy aktywny utwór zbliża się do końca -> uruchom bezszwowy crossfade na drugim decku
+    const active = bgmState.activeDeck;
+    if (active && !active.loopTriggered && !active.audio.paused) {
+      const cfg = BGM_TRACKS[active.trackKey];
+      const dur = Number.isFinite(active.audio.duration) && active.audio.duration > 15 ? active.audio.duration : null;
+      const triggerAt = dur ? Math.min(cfg.loopTriggerAt, Math.max(10, dur - cfg.loopFadeSec - 0.6)) : cfg.loopTriggerAt;
+      if (active.audio.currentTime >= triggerAt) {
+        active.loopTriggered = true;
+        const nextDeck = startDeck(active.trackKey, cfg.loopFadeSec, cfg.loopStart);
+        fadeOutAllExcept(nextDeck, cfg.loopFadeSec);
+      }
+    }
+
+    // 2. Płynna interpolacja głośności wszystkich decków (fade-in / fade-out / crossfade)
+    for (const d of bgmState.decks) {
+      if (d.gain < d.targetGain) {
+        d.gain = Math.min(d.targetGain, d.gain + d.fadeRate * dt);
+      } else if (d.gain > d.targetGain) {
+        d.gain = Math.max(d.targetGain, d.gain - d.fadeRate * dt);
+      }
+      applyDeckVolume(d);
+      if (d.targetGain === 0 && d.gain <= 0.001 && !d.audio.paused) {
+        d.audio.pause();
+        d.gain = 0;
+        d.loopTriggered = false;
+      }
+    }
+  }
+
+  if (bgmToggleBtn) {
+    bgmToggleBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleBgmMute();
+    });
+    updateBgmToggleUi();
+  }
+
+  // ============================================================================
+  // SILNIK EFEKTÓW DŹWIĘKOWYCH (Web Audio API):
+  // - Delikatne, głuche, ekspresyjne dźwięki mowy (inspirowane R2D2, lecz miękkie i organiczne)
+  // - Dźwięki nawigacji i wyboru interfejsu
+  // - Fanfary zdobycia Trofeum (Złota / Karmazynowa / Błękitna Kula)
+  // ============================================================================
+  let sfxCtx = null;
+  let lastVoiceBlipMs = 0;
+
+  function ensureSfxCtx() {
+    if (bgmState.muted) return null;
+    if (!sfxCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      try {
+        sfxCtx = new AC();
+      } catch {
+        return null;
+      }
+    }
+    if (sfxCtx.state === "suspended") {
+      sfxCtx.resume().catch(() => {});
+    }
+    return sfxCtx;
+  }
+
+  // Profile głosu postaci (częstotliwość bazowa, skala melodyjna, miękkość filtra, ekspresja ślizgu)
+  const VOICE_PROFILES = {
+    fool:     { base: 290, ratios: [1.0, 1.12, 1.26, 1.41, 1.5], cutoff: 1020, dur: 0.082, gain: 0.085, glide: 1.14, warbleChance: 0.24 },
+    player:   { base: 196, ratios: [1.0, 1.08, 1.18, 1.33],      cutoff: 680,  dur: 0.072, gain: 0.072, glide: 0.94, warbleChance: 0.10 },
+    hunter:   { base: 132, ratios: [1.0, 1.06, 1.15, 1.25],      cutoff: 540,  dur: 0.085, gain: 0.095, glide: 0.90, warbleChance: 0.08 },
+    wolf:     { base: 104, ratios: [1.0, 1.07, 1.16, 1.24],      cutoff: 440,  dur: 0.098, gain: 0.105, glide: 0.86, warbleChance: 0.12 },
+    kapturek: { base: 380, ratios: [1.0, 1.12, 1.20, 1.35, 1.5], cutoff: 1120, dur: 0.074, gain: 0.072, glide: 1.11, warbleChance: 0.22 },
+    devourer: { base: 310, ratios: [1.0, 1.06, 1.19, 1.33],      cutoff: 880,  dur: 0.088, gain: 0.080, glide: 0.88, warbleChance: 0.20 },
+    grandma:  { base: 232, ratios: [1.0, 1.09, 1.20, 1.32],      cutoff: 760,  dur: 0.090, gain: 0.076, glide: 0.95, warbleChance: 0.16 },
+    patrik:   { base: 460, ratios: [1.0, 1.12, 1.26, 1.42],      cutoff: 1180, dur: 0.055, gain: 0.060, glide: 1.18, warbleChance: 0.25 },
+    narrator: { base: 168, ratios: [1.0, 1.08, 1.18],            cutoff: 560,  dur: 0.060, gain: 0.048, glide: 0.95, warbleChance: 0.05 }
+  };
+
+  function resolveVoiceKey(speaker = "") {
+    const s = String(speaker || "").toLowerCase();
+    if (s === "fool" || s.includes("głup")) return "fool";
+    if (s === "player" || s === "ty") return "player";
+    if (s.includes("myśliw")) return "hunter";
+    if (s.includes("wilk")) return "wolf";
+    if (s.includes("pożeracz")) return "devourer";
+    if (s.includes("kapturek")) {
+      return forestState && forestState.kapturekState === "devourer" ? "devourer" : "kapturek";
+    }
+    if (s.includes("babci")) return "grandma";
+    if (s.includes("patrik") || s.includes("zając")) return "patrik";
+    return "narrator";
+  }
+
+  // Delikatna, głucha sylaba z miękkim ślizgiem wysokości (mniej robotyczna, bardziej organiczna wersja R2D2)
+  function playVoiceSyllable(speaker, ch = "", nextCh = "") {
+    if (bgmState.muted) return;
+    const nowMs = performance.now();
+    if (nowMs - lastVoiceBlipMs < 46) return;
+    const ac = ensureSfxCtx();
+    if (!ac) return;
+    lastVoiceBlipMs = nowMs;
+
+    const profile = VOICE_PROFILES[resolveVoiceKey(speaker)] || VOICE_PROFILES.narrator;
+    const t0 = ac.currentTime + 0.002;
+    const code = ch ? ch.charCodeAt(0) : Math.floor(Math.random() * 12);
+    const ratio = profile.ratios[code % profile.ratios.length];
+    const jitter = 0.95 + Math.random() * 0.10;
+    const fStart = profile.base * ratio * jitter;
+
+    // Ekspresyjna intonacja zależna od znaków interpunkcyjnych
+    let glideMult = profile.glide;
+    if (nextCh === "?" || ch === "?") glideMult = 1.24;
+    else if (nextCh === "!" || ch === "!") glideMult = 1.15;
+    else if (nextCh === "." || nextCh === "," || nextCh === "…") glideMult = 0.86;
+    else if (Math.random() < 0.42) glideMult = 1 / Math.max(0.82, profile.glide);
+
+    const fEnd = Math.max(65, fStart * glideMult);
+    const dur = profile.dur * (0.86 + Math.random() * 0.28);
+
+    // Filtr dolnoprzepustowy: nadaje miękki, przytłumiony, „głuchy” charakter bez metalicznych pisków
+    const filter = ac.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(profile.cutoff, t0);
+    filter.Q.setValueAtTime(1.6, t0);
+
+    const env = ac.createGain();
+    env.gain.setValueAtTime(0.0001, t0);
+    env.gain.linearRampToValueAtTime(profile.gain, t0 + 0.014);
+    env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+    // Główny głos: czysta sinusoida (miękka i gładka)
+    const osc1 = ac.createOscillator();
+    osc1.type = "sine";
+    osc1.frequency.setValueAtTime(fStart, t0);
+    osc1.frequency.exponentialRampToValueAtTime(fEnd, t0 + dur * 0.85);
+
+    // Delikatny, przytłumiony podton trójkątny dla ciepła drewna/okaryny
+    const osc2 = ac.createOscillator();
+    osc2.type = "triangle";
+    osc2.frequency.setValueAtTime(fStart * 0.5, t0);
+    osc2.frequency.exponentialRampToValueAtTime(fEnd * 0.5, t0 + dur * 0.85);
+    const subGain = ac.createGain();
+    subGain.gain.setValueAtTime(0.24, t0);
+
+    osc1.connect(filter);
+    osc2.connect(subGain);
+    subGain.connect(filter);
+    filter.connect(env);
+    env.connect(ac.destination);
+
+    osc1.start(t0);
+    osc2.start(t0);
+    osc1.stop(t0 + dur + 0.02);
+    osc2.stop(t0 + dur + 0.02);
+
+    // Okazjonalna druga, jeszcze cichsza nuta-ślizg (subtelny akcent „mowy” jak u R2D2)
+    if (Math.random() < profile.warbleChance) {
+      const t1 = t0 + dur * 0.58;
+      const dur2 = dur * 0.65;
+      const f2Start = fEnd;
+      const f2End = Math.max(70, fStart * (0.92 + Math.random() * 0.24));
+      const oscW = ac.createOscillator();
+      oscW.type = "sine";
+      oscW.frequency.setValueAtTime(f2Start, t1);
+      oscW.frequency.exponentialRampToValueAtTime(f2End, t1 + dur2);
+      const envW = ac.createGain();
+      envW.gain.setValueAtTime(0.0001, t1);
+      envW.gain.linearRampToValueAtTime(profile.gain * 0.52, t1 + 0.01);
+      envW.gain.exponentialRampToValueAtTime(0.0001, t1 + dur2);
+      oscW.connect(filter);
+      oscW.start(t1);
+      oscW.stop(t1 + dur2 + 0.02);
+    }
+  }
+
+  // Krótkie, przytłumione mruknięcie / przywitanie przy pojawieniu się dymka zachęty NPC
+  function playVoiceGreeting(speaker) {
+    playVoiceSyllable(speaker, "a", "?");
+  }
+
+  // Dźwięk przesunięcia kursora / najechania na opcję interfejsu (miękki, głuchy stuk pergaminu/drewna)
+  function playUiHover() {
+    if (bgmState.muted) return;
+    const ac = ensureSfxCtx();
+    if (!ac) return;
+    const t0 = ac.currentTime + 0.001;
+    const filter = ac.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(860, t0);
+
+    const osc = ac.createOscillator();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(320, t0);
+    osc.frequency.exponentialRampToValueAtTime(210, t0 + 0.036);
+
+    const env = ac.createGain();
+    env.gain.setValueAtTime(0.0001, t0);
+    env.gain.linearRampToValueAtTime(0.065, t0 + 0.006);
+    env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.042);
+
+    osc.connect(filter);
+    filter.connect(env);
+    env.connect(ac.destination);
+    osc.start(t0);
+    osc.stop(t0 + 0.05);
+  }
+
+  // Dźwięk zatwierdzenia wyboru w interfejsie (ciepły, głuchy dwudźwięk gotycki)
+  function playUiSelect() {
+    if (bgmState.muted) return;
+    const ac = ensureSfxCtx();
+    if (!ac) return;
+    const t0 = ac.currentTime + 0.001;
+    const filter = ac.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(1150, t0);
+    filter.connect(ac.destination);
+
+    const notes = [
+      { f: 293.66, start: 0.0, dur: 0.09, gain: 0.08 },
+      { f: 440.0, start: 0.045, dur: 0.14, gain: 0.075 }
+    ];
+    for (const n of notes) {
+      const osc = ac.createOscillator();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(n.f, t0 + n.start);
+      osc.frequency.exponentialRampToValueAtTime(n.f * 0.99, t0 + n.start + n.dur);
+      const env = ac.createGain();
+      env.gain.setValueAtTime(0.0001, t0 + n.start);
+      env.gain.linearRampToValueAtTime(n.gain, t0 + n.start + 0.01);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + n.start + n.dur);
+      osc.connect(env);
+      env.connect(filter);
+      osc.start(t0 + n.start);
+      osc.stop(t0 + n.start + n.dur + 0.02);
+    }
+  }
+
+  // Dźwięk anulowania / zamknięcia okna (Esc)
+  function playUiCancel() {
+    if (bgmState.muted) return;
+    const ac = ensureSfxCtx();
+    if (!ac) return;
+    const t0 = ac.currentTime + 0.001;
+    const filter = ac.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(700, t0);
+    filter.connect(ac.destination);
+
+    const osc = ac.createOscillator();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(260, t0);
+    osc.frequency.exponentialRampToValueAtTime(165, t0 + 0.09);
+
+    const env = ac.createGain();
+    env.gain.setValueAtTime(0.0001, t0);
+    env.gain.linearRampToValueAtTime(0.065, t0 + 0.01);
+    env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.095);
+
+    osc.connect(env);
+    env.connect(filter);
+    osc.start(t0);
+    osc.stop(t0 + 0.11);
+  }
+
+  // Dźwięk zdobycia Trofeum — Kuli Zakończenia (unikalny, mroczno-baśniowy akord dla Złotej / Karmazynowej / Błękitnej Kuli)
+  function playOrbTrophySound(orbColor = "gold") {
+    if (bgmState.muted) return;
+    const ac = ensureSfxCtx();
+    if (!ac) return;
+    const t0 = ac.currentTime + 0.02;
+
+    const filter = ac.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(orbColor === "blue" ? 2100 : orbColor === "crimson" ? 1200 : 1650, t0);
+    filter.Q.setValueAtTime(1.2, t0);
+    filter.connect(ac.destination);
+
+    const palettes = {
+      // Złota Kula (Legenda): gorzko-szlachetny dzwonkowo-harfowy arpeggio D-dur / add9
+      gold: {
+        bass: 146.83,
+        notes: [293.66, 369.99, 440.0, 587.33, 659.25],
+        step: 0.13
+      },
+      // Karmazynowa Kula (Grzech / Zdrada): głęboki, niepokojący akord molowo-zmniejszony
+      crimson: {
+        bass: 130.81,
+        notes: [261.63, 311.13, 369.99, 493.88, 523.25],
+        step: 0.15
+      },
+      // Błękitna Kula (Prawda): krystaliczny, przejrzysty, eteryczny blask
+      blue: {
+        bass: 164.81,
+        notes: [329.63, 493.88, 659.25, 739.99, 987.77],
+        step: 0.12
+      }
+    };
+    const pal = palettes[orbColor] || palettes.gold;
+
+    // Głęboki, ciepły podkład basowy rezonujący pod dzwonkami
+    const pad = ac.createOscillator();
+    pad.type = "sine";
+    pad.frequency.setValueAtTime(pal.bass, t0);
+    const padEnv = ac.createGain();
+    padEnv.gain.setValueAtTime(0.0001, t0);
+    padEnv.gain.linearRampToValueAtTime(0.11, t0 + 0.18);
+    padEnv.gain.exponentialRampToValueAtTime(0.0001, t0 + 2.2);
+    pad.connect(padEnv);
+    padEnv.connect(filter);
+    pad.start(t0);
+    pad.stop(t0 + 2.25);
+
+    // Kaskada miękkich, pogłosowych tonów trofeum (główny + harmoniczny blask)
+    pal.notes.forEach((freq, i) => {
+      const start = t0 + i * pal.step;
+      const tail = i === pal.notes.length - 1 ? 1.55 : 0.85;
+
+      const osc = ac.createOscillator();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, start);
+      const env = ac.createGain();
+      env.gain.setValueAtTime(0.0001, start);
+      env.gain.linearRampToValueAtTime(0.095, start + 0.025);
+      env.gain.exponentialRampToValueAtTime(0.0001, start + tail);
+      osc.connect(env);
+      env.connect(filter);
+      osc.start(start);
+      osc.stop(start + tail + 0.03);
+
+      // Subtelny harmoniczny alikwot (efekt starego kryształowego dzwonka)
+      const chime = ac.createOscillator();
+      chime.type = "triangle";
+      chime.frequency.setValueAtTime(freq * 2.0, start);
+      const cEnv = ac.createGain();
+      cEnv.gain.setValueAtTime(0.0001, start);
+      cEnv.gain.linearRampToValueAtTime(0.026, start + 0.015);
+      cEnv.gain.exponentialRampToValueAtTime(0.0001, start + tail * 0.6);
+      chime.connect(cEnv);
+      cEnv.connect(filter);
+      chime.start(start);
+      chime.stop(start + tail * 0.65);
+    });
+  }
+
+  // ============================================================================
+  // SYSTEM PŁYNNEGO WYPISYWANIA TEKSTU (TYPEWRITER) ZSYNCHRONIZOWANY Z GŁOSEM
+  // ============================================================================
+  const typeState = {
+    prologueChars: 0,
+    prologueLastStep: -1,
+    modalItems: [], // { el, fullText, voice, shown }
+    modalItemIdx: 0,
+    modalAcc: 0,
+    modalStepCounter: 0,
+    cutsceneFull: "",
+    cutsceneShown: 0,
+    cutsceneAcc: 0,
+    cutsceneVoice: "narrator",
+    cutsceneStepCounter: 0,
+    bubbleRef: null,
+    bubbleShown: 0,
+    bubbleAcc: 0,
+    bubbleStepCounter: 0,
+    lastInviteNpc: null
+  };
+
+  function resetPrologueTypewriter() {
+    typeState.prologueChars = 0;
+    typeState.prologueLastStep = -1;
+  }
+
+  function finishModalTypewriter() {
+    for (const item of typeState.modalItems) {
+      item.shown = item.fullText.length;
+      item.el.textContent = item.fullText;
+    }
+    typeState.modalItemIdx = typeState.modalItems.length;
+  }
+
+  function updateTypewriters(dt) {
+    // 1. Prolog
+    if (scene === "prologue") {
+      const current = prologueLines[Math.min(prologueIdx, prologueLines.length - 1)];
+      if (current && typeState.prologueChars < current.text.length) {
+        const prevFloor = Math.floor(typeState.prologueChars);
+        typeState.prologueChars = Math.min(current.text.length, typeState.prologueChars + dt * 56);
+        const curFloor = Math.floor(typeState.prologueChars);
+        if (curFloor > prevFloor) {
+          const ch = current.text[curFloor - 1] || "";
+          const nextCh = current.text[curFloor] || "";
+          if (ch.trim() && curFloor - typeState.prologueLastStep >= 2) {
+            typeState.prologueLastStep = curFloor;
+            playVoiceSyllable(current.speaker, ch, nextCh);
+          }
+        }
+      }
+      return;
+    }
+
+    // 2. Pełnoekranowa scena konsekwencji (CG)
+    if (cutsceneOpen) {
+      if (typeState.cutsceneShown < typeState.cutsceneFull.length) {
+        typeState.cutsceneAcc += dt * 58;
+        const add = Math.floor(typeState.cutsceneAcc);
+        if (add > 0) {
+          typeState.cutsceneAcc -= add;
+          typeState.cutsceneShown = Math.min(typeState.cutsceneFull.length, typeState.cutsceneShown + add);
+          cutsceneCaptionEl.textContent = typeState.cutsceneFull.slice(0, typeState.cutsceneShown);
+          const ch = typeState.cutsceneFull[typeState.cutsceneShown - 1] || "";
+          const nextCh = typeState.cutsceneFull[typeState.cutsceneShown] || "";
+          if (ch.trim()) {
+            typeState.cutsceneStepCounter++;
+            if (typeState.cutsceneStepCounter % 3 === 0) {
+              playVoiceSyllable(typeState.cutsceneVoice, ch, nextCh);
+            }
+          }
+        }
+      }
+      return;
+    }
+
+    // 3. Pełnoekranowy modal konwersacji
+    if (modalOpen && typeState.modalItemIdx < typeState.modalItems.length) {
+      typeState.modalAcc += dt * 78;
+      let steps = Math.floor(typeState.modalAcc);
+      if (steps > 0) {
+        typeState.modalAcc -= steps;
+        while (steps > 0 && typeState.modalItemIdx < typeState.modalItems.length) {
+          const item = typeState.modalItems[typeState.modalItemIdx];
+          const remain = item.fullText.length - item.shown;
+          const take = Math.min(steps, remain);
+          item.shown += take;
+          steps -= take;
+          item.el.textContent = item.fullText.slice(0, item.shown);
+          const ch = item.fullText[item.shown - 1] || "";
+          const nextCh = item.fullText[item.shown] || "";
+          if (ch.trim()) {
+            typeState.modalStepCounter++;
+            if (typeState.modalStepCounter % 2 === 0) {
+              playVoiceSyllable(item.voice, ch, nextCh);
+            }
+          }
+          if (item.shown >= item.fullText.length) {
+            typeState.modalItemIdx++;
+          }
+        }
+      }
+      return;
+    }
+
+    // 4. Dymek nad postacią / obiektem na mapie (Biblioteka / Las)
+    if (activeBubble) {
+      if (typeState.bubbleRef !== activeBubble) {
+        typeState.bubbleRef = activeBubble;
+        typeState.bubbleShown = 0;
+        typeState.bubbleAcc = 0;
+        typeState.bubbleStepCounter = 0;
+      }
+      if (typeState.bubbleShown < activeBubble.text.length) {
+        typeState.bubbleAcc += dt * 62;
+        const add = Math.floor(typeState.bubbleAcc);
+        if (add > 0) {
+          typeState.bubbleAcc -= add;
+          typeState.bubbleShown = Math.min(activeBubble.text.length, typeState.bubbleShown + add);
+          const ch = activeBubble.text[typeState.bubbleShown - 1] || "";
+          const nextCh = activeBubble.text[typeState.bubbleShown] || "";
+          if (ch.trim()) {
+            typeState.bubbleStepCounter++;
+            if (typeState.bubbleStepCounter % 2 === 0) {
+              playVoiceSyllable(activeBubble.speaker, ch, nextCh);
+            }
+          }
+        }
+      }
+    } else {
+      typeState.bubbleRef = null;
+    }
+  }
 
   // ============================================================================
   // ŁADOWANIE ANIMOWANYCH AWATARÓW POSTACI (folder ../assets/)
@@ -310,11 +953,25 @@
   window.addEventListener("keydown", (e) => {
     const k = e.key.toLowerCase();
     keys[k] = true;
+    unlockBgm();
+
+    if (k === "m") {
+      e.preventDefault();
+      toggleBgmMute();
+      return;
+    }
 
     if (cutsceneOpen) {
       if (k === " " || k === "enter" || k === "e" || k === "escape") {
         e.preventDefault();
-        closeSceneCutscene();
+        if (k !== "escape" && typeState.cutsceneShown < typeState.cutsceneFull.length) {
+          typeState.cutsceneShown = typeState.cutsceneFull.length;
+          cutsceneCaptionEl.textContent = typeState.cutsceneFull;
+        } else {
+          if (k === "escape") playUiCancel();
+          else playUiSelect();
+          closeSceneCutscene();
+        }
       }
       return;
     }
@@ -325,6 +982,7 @@
         advancePrologue();
       } else if (k === "escape") {
         e.preventDefault();
+        playUiCancel();
         enterLibrary();
       }
       return;
@@ -333,7 +991,10 @@
     if (modalOpen) {
       if (k === "escape") {
         e.preventDefault();
-        if (modalDismissable) closeModal();
+        if (modalDismissable) {
+          playUiCancel();
+          closeModal();
+        }
         return;
       }
       if (k === "arrowup" || k === "w") {
@@ -353,13 +1014,18 @@
       if (k === "enter" || k === " ") {
         e.preventDefault();
         const fn = modalChoiceHandlers[modalSelectedIdx];
-        if (fn) fn();
+        if (fn) {
+          playUiSelect();
+          fn();
+        }
         return;
       }
       if (k >= "1" && k <= "9") {
         const idx = Number(k) - 1;
         if (idx < modalChoiceHandlers.length) {
           e.preventDefault();
+          setModalSelectedIdx(idx, true);
+          playUiSelect();
           modalChoiceHandlers[idx]();
         }
       }
@@ -381,7 +1047,12 @@
     for (const k of Object.keys(keys)) keys[k] = false;
   });
 
+  window.addEventListener("pointerdown", () => {
+    unlockBgm();
+  });
+
   canvas.addEventListener("click", () => {
+    unlockBgm();
     if (scene === "prologue") advancePrologue();
   });
 
@@ -408,68 +1079,21 @@
 
   function buildItemIcons() {
     const O = "#090710";
+    const ITEMS_ROOT = `${ASSETS_ROOT}/items`;
     return {
-      // Dzika sałata (warstwowe liście z obrysem i żyłkami)
-      lettuce: createIconDataUrl((px) => {
-        px(4, 3, 8, 1, O); px(2, 4, 12, 1, O); px(1, 5, 14, 6, O); px(2, 11, 12, 2, O); px(4, 13, 8, 1, O);
-        px(3, 5, 10, 6, "#276132");
-        px(2, 6, 12, 4, "#337d3d");
-        px(4, 4, 8, 8, "#47a148");
-        px(5, 5, 6, 6, "#65c259");
-        px(6, 6, 4, 4, "#92e07b");
-        px(7, 7, 2, 2, "#c6f5ad");
-        // Żyłki liści
-        px(4, 9, 2, 1, "#276132");
-        px(10, 9, 2, 1, "#276132");
-        px(7, 11, 2, 2, "#d8e8c8");
-      }),
-
-      // Strzelba Myśliwego (drewniana kolba, stalowa lufa, mosiężne okucia)
-      rifle: createIconDataUrl((px) => {
-        // Obrys po skosie od lewego dołu do prawej góry
-        for (let i = 0; i < 12; i++) {
-          const x = 1 + i;
-          const y = 12 - Math.floor(i * 0.85);
-          px(x, y - 1, 3, 4, O);
-        }
-        // Kolba z ciemnego orzecha
-        px(1, 11, 4, 3, "#4f2d1d");
-        px(2, 10, 4, 3, "#6e4029");
-        px(4, 9, 3, 2, "#875135");
-        // Zamek i spust
-        px(6, 8, 3, 2, "#737a87");
-        px(7, 10, 2, 1, "#4c515c");
-        // Stalowa lufa dwururki
-        px(8, 6, 2, 2, "#8e96a6");
-        px(10, 4, 2, 2, "#a7b0c2");
-        px(12, 2, 3, 2, "#cfd7e6");
-        // Mosiężna obejma i muszka
-        px(8, 7, 1, 2, "#d4b06a");
-        px(13, 2, 1, 1, "#f0cf84");
-      }),
-
-      // Wiklinowy koszyk Czerwonego Kapturka z czerwoną chustą
-      basket: createIconDataUrl((px) => {
-        // Uchwyt
-        px(4, 2, 8, 1, O); px(3, 3, 2, 4, O); px(11, 3, 2, 4, O);
-        px(5, 3, 6, 1, "#8f643c"); px(4, 4, 1, 3, "#8f643c"); px(11, 4, 1, 3, "#8f643c");
-        px(5, 2, 6, 1, "#b88754");
-        // Korpus kosza
-        px(1, 6, 14, 8, O); px(2, 14, 12, 1, O);
-        // Czerwona chusta i chlebek pod spodem
-        px(3, 6, 10, 2, "#ba3244");
-        px(4, 5, 3, 2, "#e0a965");
-        px(8, 6, 4, 2, "#d94a5c");
-        // Plecionka wiklinowa
-        px(2, 8, 12, 5, "#875d38");
-        px(3, 8, 10, 5, "#a67547");
-        px(3, 9, 2, 1, "#6b4728"); px(7, 9, 2, 1, "#6b4728"); px(11, 9, 2, 1, "#6b4728");
-        px(5, 11, 2, 1, "#6b4728"); px(9, 11, 2, 1, "#6b4728");
-        px(2, 8, 12, 1, "#c7945e");
-        // Zwisa róg czerwonej serwetki
-        px(6, 8, 3, 2, "#cf3a4e");
-        px(7, 10, 2, 1, "#a12637");
-      }),
+      // Szczegółowe, ręcznie pikselowane miniatury 16x16 px z folderu assets/items/
+      lettuce: `${ITEMS_ROOT}/dzika_salata.png`,
+      rifle: `${ITEMS_ROOT}/strzelba_mysliwego.png`,
+      basket: `${ITEMS_ROOT}/koszyk_kapturka.png`,
+      fur: `${ITEMS_ROOT}/futerko_patrika.png`,
+      fang: `${ITEMS_ROOT}/kiel_wilka.png`,
+      ribbon: `${ITEMS_ROOT}/czerwona_wstazka.png`,
+      bullet: `${ITEMS_ROOT}/naboj_mysliwego.png`,
+      glasses: `${ITEMS_ROOT}/zlamane_okulary_babci.png`,
+      wolfPelt: `${ITEMS_ROOT}/wilcza_skora_kapturka.png`,
+      orbGold: `${ITEMS_ROOT}/kula_zlota.png`,
+      orbCrimson: `${ITEMS_ROOT}/kula_karmazynowa.png`,
+      orbBlue: `${ITEMS_ROOT}/kula_blekitna.png`,
 
       // Księga baśni (do licznika w Bibliotece)
       book: createIconDataUrl((px) => {
@@ -483,60 +1107,6 @@
         px(5, 3, 2, 2, "#e6c173"); px(9, 3, 2, 2, "#e6c173");
         px(5, 11, 2, 2, "#e6c173"); px(9, 11, 2, 2, "#e6c173");
         px(7, 6, 2, 4, "#f5d78c"); px(6, 7, 4, 2, "#f5d78c");
-      }),
-
-      // Futerko Patrika (Pamiątka)
-      fur: createIconDataUrl((px) => {
-        px(3, 3, 10, 10, O); px(2, 5, 12, 6, O);
-        px(3, 5, 10, 7, "#80828c");
-        px(4, 4, 8, 7, "#a7aab5");
-        px(5, 5, 6, 4, "#cfd2db");
-        px(6, 5, 3, 2, "#ebeef5");
-        // Rzemyk przewiązany u góry
-        px(5, 10, 6, 2, "#78492e");
-        px(7, 11, 2, 2, "#9e6340");
-      }),
-
-      // Kieł Wilka (Pamiątka)
-      fang: createIconDataUrl((px) => {
-        px(4, 2, 6, 3, O); px(5, 5, 6, 4, O); px(7, 9, 5, 4, O); px(9, 12, 3, 3, O);
-        px(5, 3, 4, 2, "#c9bfa9");
-        px(6, 5, 4, 3, "#e8e0cf");
-        px(7, 8, 4, 3, "#f5f0e6");
-        px(9, 11, 2, 3, "#ffffff");
-        // Czerwona oprawa przy nasadzie
-        px(4, 2, 5, 2, "#8c2c3a");
-        px(5, 2, 3, 1, "#c44556");
-      }),
-
-      // Czerwona Wstążka (Pamiątka)
-      ribbon: createIconDataUrl((px) => {
-        px(2, 4, 5, 5, O); px(9, 4, 5, 5, O); px(6, 5, 4, 4, O);
-        px(4, 9, 3, 5, O); px(9, 9, 3, 5, O);
-        px(3, 5, 3, 3, "#b82c3e"); px(10, 5, 3, 3, "#b82c3e");
-        px(4, 6, 2, 1, "#e85d6f"); px(10, 6, 2, 1, "#e85d6f");
-        px(7, 6, 2, 2, "#f07a88");
-        px(5, 9, 1, 4, "#a32233"); px(10, 9, 1, 4, "#a32233");
-      }),
-
-      // Nabój Myśliwego (Pamiątka)
-      bullet: createIconDataUrl((px) => {
-        px(5, 2, 6, 12, O);
-        px(6, 3, 4, 7, "#b53342");
-        px(7, 3, 2, 7, "#de5263");
-        px(6, 10, 4, 3, "#c49c4b");
-        px(7, 10, 2, 3, "#f0cf7d");
-        px(5, 12, 6, 2, "#9c7934");
-      }),
-
-      // Złamane Okulary Babci (Pamiątka)
-      glasses: createIconDataUrl((px) => {
-        px(1, 5, 6, 6, O); px(9, 5, 6, 6, O); px(6, 7, 4, 2, O);
-        px(2, 6, 4, 4, "#c9a55b"); px(10, 6, 4, 4, "#c9a55b");
-        px(3, 7, 2, 2, "#a3d1f0"); px(11, 7, 2, 2, "#7da3bd");
-        // Pęknięcie na prawym szkle
-        px(11, 7, 1, 1, "#2b2436"); px(12, 8, 1, 1, "#2b2436");
-        px(7, 7, 2, 1, "#e3c278");
       }),
 
       // Znasz plan Myśliwego (zakrwawiony klucz)
@@ -562,18 +1132,6 @@
         px(1, 11, 9, 2, "#5cb4d9");
       }),
 
-      // Wilcza skóra Kapturka (krwawe futro z czerwonym obszyciem)
-      wolfPelt: createIconDataUrl((px) => {
-        px(2, 3, 12, 10, O); px(1, 5, 14, 7, O);
-        px(3, 4, 10, 8, "#4a4854");
-        px(4, 4, 8, 5, "#6b6878");
-        px(5, 5, 6, 3, "#8e8b9e");
-        // Szkarłatny brzeg kaptura i ślad krwi
-        px(3, 10, 10, 2, "#a82438");
-        px(5, 9, 4, 2, "#d93b50");
-        px(10, 6, 2, 2, "#8f1f30");
-      }),
-
       // Skaza (Skażenie Tekstem — kropla krwawego atramentu)
       sinMark: createIconDataUrl((px) => {
         px(7, 2, 2, 2, O); px(5, 4, 6, 3, O); px(4, 7, 8, 5, O); px(5, 12, 6, 2, O);
@@ -590,26 +1148,6 @@
         px(5, 5, 6, 6, "#3b6b8f");
         px(6, 6, 4, 4, "#f0cf73");
         px(7, 7, 2, 2, "#0c0914");
-      }),
-
-      // Kule zakończeń (Złota, Karmazynowa, Błękitna)
-      orbGold: createIconDataUrl((px) => {
-        px(4, 2, 8, 12, O); px(2, 4, 12, 8, O);
-        px(4, 3, 8, 10, "#9e7322"); px(3, 4, 10, 8, "#cfa03a");
-        px(4, 4, 7, 7, "#f0c756"); px(5, 5, 4, 4, "#ffe799");
-        px(5, 5, 2, 2, "#ffffff");
-      }),
-      orbCrimson: createIconDataUrl((px) => {
-        px(4, 2, 8, 12, O); px(2, 4, 12, 8, O);
-        px(4, 3, 8, 10, "#6e1724"); px(3, 4, 10, 8, "#ab2638");
-        px(4, 4, 7, 7, "#e04156"); px(5, 5, 4, 4, "#ff8797");
-        px(5, 5, 2, 2, "#ffffff");
-      }),
-      orbBlue: createIconDataUrl((px) => {
-        px(4, 2, 8, 12, O); px(2, 4, 12, 8, O);
-        px(4, 3, 8, 10, "#1c5473"); px(3, 4, 10, 8, "#2e84ad");
-        px(4, 4, 7, 7, "#52bae8"); px(5, 5, 4, 4, "#a6e4ff");
-        px(5, 5, 2, 2, "#ffffff");
       })
     };
   }
@@ -838,13 +1376,24 @@
       ctx.fillText(speaker, tabX + 12, tabY + 18);
     }
 
-    // Treść wypowiedzi
+    // Treść wypowiedzi (z opcjonalnym stopniowym wypisywaniem bez skakania rozmiaru dymku)
     ctx.font = '24px "VT323", monospace';
     ctx.fillStyle = "#f5eee0";
     let ty = by + 30;
-    for (const line of lines) {
-      ctx.fillText(line, bx + 18, ty);
-      ty += lineH;
+    if (opts.revealChars !== undefined) {
+      let remaining = Math.max(0, Math.floor(opts.revealChars));
+      for (const line of lines) {
+        if (remaining <= 0) break;
+        const visible = line.slice(0, remaining);
+        ctx.fillText(visible, bx + 18, ty);
+        remaining -= line.length + 1;
+        ty += lineH;
+      }
+    } else {
+      for (const line of lines) {
+        ctx.fillText(line, bx + 18, ty);
+        ty += lineH;
+      }
     }
 
     // Opcjonalny licznik kroku rozmowy (Prolog)
@@ -859,13 +1408,17 @@
   // ============================================================================
   // MODAL PEŁNOEKRANOWY (konwersacje fabularne, Biurko Poświęcenia, Kule)
   // ============================================================================
-  function setModalSelectedIdx(idx) {
+  function setModalSelectedIdx(idx, silent = false) {
     const btns = modalChoicesEl.querySelectorAll(".choice-btn");
     if (btns.length === 0) return;
+    const prevIdx = modalSelectedIdx;
     modalSelectedIdx = Math.max(0, Math.min(btns.length - 1, idx));
     btns.forEach((b, i) => {
       b.classList.toggle("selected", i === modalSelectedIdx);
     });
+    if (!silent && modalSelectedIdx !== prevIdx) {
+      playUiHover();
+    }
   }
 
   function inferModalTheme({ title = "", rightPortrait = null, rightName = "", orb = null, theme = null }) {
@@ -955,6 +1508,11 @@
 
   function renderModalBodyBlocks(bodyText, speakerName) {
     modalBodyEl.innerHTML = "";
+    typeState.modalItems = [];
+    typeState.modalItemIdx = 0;
+    typeState.modalAcc = 0;
+    typeState.modalStepCounter = 0;
+
     const rawParts = bodyText
       .split(/\n\s*\n/)
       .map((p) => p.trim())
@@ -1014,6 +1572,7 @@
         content.textContent = part;
         bubbleEl.appendChild(content);
         modalBodyEl.appendChild(bubbleEl);
+        typeState.modalItems.push({ el: content, fullText: part, voice: speakerName || "narrator", shown: 0 });
         continue;
       }
 
@@ -1022,6 +1581,7 @@
       narEl.className = "dialogue-narration";
       narEl.textContent = part;
       modalBodyEl.appendChild(narEl);
+      typeState.modalItems.push({ el: narEl, fullText: part, voice: "narrator", shown: 0 });
     }
   }
 
@@ -1111,7 +1671,10 @@
 
       btn.addEventListener("mouseenter", () => setModalSelectedIdx(idx));
       btn.addEventListener("focus", () => setModalSelectedIdx(idx));
-      btn.addEventListener("click", ch.onClick);
+      btn.addEventListener("click", () => {
+        playUiSelect();
+        ch.onClick();
+      });
       modalChoicesEl.appendChild(btn);
     });
 
@@ -1122,17 +1685,35 @@
     if (modalCardEl.scrollHeight > modalCardEl.clientHeight + 2) {
       modalCardEl.classList.add("dense-modal");
     }
+
+    // Zablokuj wysokość bloków tekstowych przed uruchomieniem maszyny do pisania (brak skakania karty)
+    for (const item of typeState.modalItems) {
+      const measuredH = item.el.offsetHeight;
+      if (measuredH > 0) {
+        item.el.style.minHeight = `${measuredH}px`;
+      }
+      item.el.textContent = "";
+      item.shown = 0;
+    }
   }
 
   function closeModal() {
     modalOpen = false;
     modalPortraitKey = null;
     modalChoiceHandlers = [];
+    typeState.modalItems = [];
+    typeState.modalItemIdx = 0;
     modalEl.classList.add("hidden");
     if (scene !== "prologue" && !cutsceneOpen) {
       controlsHintEl.classList.remove("hidden");
     }
   }
+
+  modalBodyEl.addEventListener("click", () => {
+    if (modalOpen && typeState.modalItemIdx < typeState.modalItems.length) {
+      finishModalTypewriter();
+    }
+  });
 
   // ============================================================================
   // PEŁNOEKRANOWE SCENY KONSEKWENCJI I ZAKOŃCZEŃ (CG)
@@ -1256,8 +1837,14 @@
     cutsceneEl.dataset.tone = tone;
     cutsceneBadgeEl.textContent = badge;
     cutsceneTitleEl.textContent = title;
-    cutsceneCaptionEl.textContent = caption;
+    cutsceneCaptionEl.textContent = "";
     cutsceneAssetHintEl.textContent = "";
+
+    typeState.cutsceneFull = caption || "";
+    typeState.cutsceneShown = 0;
+    typeState.cutsceneAcc = 0;
+    typeState.cutsceneVoice = "narrator";
+    typeState.cutsceneStepCounter = 0;
 
     // Najpierw przygotuj fallback pixel-art, a równolegle sprawdź, czy istnieje dedykowany plik PNG
     renderFallbackCutsceneArt(sceneId, tone);
@@ -1287,6 +1874,8 @@
     const cb = cutsceneOnContinue;
     cutsceneOpen = false;
     cutsceneOnContinue = null;
+    typeState.cutsceneFull = "";
+    typeState.cutsceneShown = 0;
     cutsceneEl.classList.add("hidden");
     if (cb) {
       cb();
@@ -1295,7 +1884,16 @@
     }
   }
 
-  cutsceneContinueBtn.addEventListener("click", closeSceneCutscene);
+  cutsceneContinueBtn.addEventListener("click", () => {
+    if (!cutsceneOpen) return;
+    if (typeState.cutsceneShown < typeState.cutsceneFull.length) {
+      typeState.cutsceneShown = typeState.cutsceneFull.length;
+      cutsceneCaptionEl.textContent = typeState.cutsceneFull;
+      return;
+    }
+    playUiSelect();
+    closeSceneCutscene();
+  });
 
   // ============================================================================
   // SCENA 1: PROLOG (Gracz z lewej, Głupiec z prawej, dymki nad postaciami)
@@ -1320,7 +1918,14 @@
   let prologueIdx = 0;
 
   function advancePrologue() {
+    const current = prologueLines[Math.min(prologueIdx, prologueLines.length - 1)];
+    if (current && typeState.prologueChars < current.text.length) {
+      typeState.prologueChars = current.text.length;
+      return;
+    }
+    playUiSelect();
     prologueIdx++;
+    resetPrologueTypewriter();
     if (prologueIdx >= prologueLines.length) {
       enterLibrary();
     }
@@ -1479,10 +2084,11 @@
     drawAvatar(ctx, "foolProlog", rightX, floorY, 4.0, { phase: 0.4 });
 
     const progress = `${Math.min(prologueIdx + 1, prologueLines.length)} / ${prologueLines.length} ▸`;
+    const revealChars = Math.floor(typeState.prologueChars);
     if (current.speaker === "fool") {
-      drawSpeechBubble(rightX, floorY - 284, current.text, "Głupiec", 530, { progress });
+      drawSpeechBubble(rightX, floorY - 284, current.text, "Głupiec", 530, { progress, revealChars });
     } else {
-      drawSpeechBubble(leftX, floorY - 252, current.text, "Ty", 450, { progress });
+      drawSpeechBubble(leftX, floorY - 252, current.text, "Ty", 450, { progress, revealChars });
     }
   }
 
@@ -1500,20 +2106,20 @@
     };
   }
 
-  // Paleta grzbietów ksiąg w Bibliotece (przygaszone, gotyckie odcienie)
+  // Paleta grzbietów ksiąg w Bibliotece (zmatowiałe, nadgniłe, zawilgocone odcienie)
   const BOOK_PALETTE = [
-    { fill: "#7a2e3d", shade: "#571e2a", band: "#d4b06a" },
-    { fill: "#364f70", shade: "#243752", band: "#a9bfd9" },
-    { fill: "#4f6340", shade: "#36452b", band: "#c9bc82" },
-    { fill: "#856237", shade: "#5e4323", band: "#e6c88a" },
-    { fill: "#5a3d70", shade: "#3f2852", band: "#cbb0e0" },
-    { fill: "#38615e", shade: "#244240", band: "#9ec9c4" },
-    { fill: "#6e473b", shade: "#4d3027", band: "#d1ad86" },
-    { fill: "#4a475c", shade: "#333142", band: "#b5b0c9" },
-    { fill: "#94463b", shade: "#692e26", band: "#e8bf8e" },
-    { fill: "#6b6248", shade: "#4a4330", band: "#d9cfa8" },
-    { fill: "#2f3d54", shade: "#1f293b", band: "#d4b06a" },
-    { fill: "#6e2c48", shade: "#4a1c30", band: "#dba2b8" }
+    { fill: "#59222d", shade: "#3b141c", band: "#967e4f" },
+    { fill: "#28394f", shade: "#192433", band: "#77899c" },
+    { fill: "#384730", shade: "#242e1f", band: "#8c875e" },
+    { fill: "#5e4629", shade: "#3d2c19", band: "#a38d62" },
+    { fill: "#402d4f", shade: "#291b36", band: "#8d7b9c" },
+    { fill: "#274542", shade: "#182c2a", band: "#6f8f8b" },
+    { fill: "#4f342c", shade: "#33201a", band: "#947a60" },
+    { fill: "#363442", shade: "#22212b", band: "#7e7a8c" },
+    { fill: "#69322c", shade: "#451e1a", band: "#a68565" },
+    { fill: "#4d4735", shade: "#332e22", band: "#968e73" },
+    { fill: "#232d3d", shade: "#151c26", band: "#947e52" },
+    { fill: "#4f2134", shade: "#331320", band: "#997281" }
   ];
 
   // Generuje raz losowy, naturalny układ książek i drobnych rekwizytów na półkach
@@ -1845,14 +2451,14 @@
 
     const dx = tx - follower.x;
     const dy = ty - follower.y;
-    const dist = Math.hypot(dx, dy);
+    const gDist = Math.hypot(dx, dy / PERSP_Y_SCALE);
 
-    if (dist > 2.5) {
+    if (gDist > 2.5) {
       const maxSpd = Math.max(getPlayerSpeed() * 1.18, 225);
-      const spd = Math.min(maxSpd, Math.max(52, dist * 5.0));
-      const step = Math.min(dist, spd * dt);
-      const mx = (dx / dist) * step;
-      const my = (dy / dist) * step;
+      const spd = Math.min(maxSpd, Math.max(52, gDist * 5.0));
+      const t = Math.min(1, (spd * dt) / gDist);
+      const mx = dx * t;
+      const my = dy * t;
       follower.x += mx;
       follower.y += my;
       if (clampPosFn) clampPosFn(follower);
@@ -1863,15 +2469,15 @@
 
     const movedDx = follower.x - prevX;
     const movedDy = follower.y - prevY;
-    const movedDist = Math.hypot(movedDx, movedDy);
-    if (movedDist > 0.35) {
-      follower.dirRow = vectorToDirRow(movedDx, movedDy, follower.dirRow);
+    const movedGroundDist = Math.hypot(movedDx, movedDy / PERSP_Y_SCALE);
+    if (movedGroundDist > 0.35) {
+      follower.dirRow = vectorToDirRow(movedDx, movedDy / PERSP_Y_SCALE, follower.dirRow);
       if (!follower.moving) {
         follower.moving = true;
         follower.animElapsed = 0;
         follower.animFrame = ((spec.idleFrame ?? 0) + 1) % spec.frames;
       } else {
-        const speedRatio = Math.max(0.75, Math.min(1.45, (movedDist / Math.max(dt, 0.001)) / 210));
+        const speedRatio = Math.max(0.75, Math.min(1.45, (movedGroundDist / Math.max(dt, 0.001)) / 210));
         follower.animElapsed += dt * spec.fps * speedRatio;
         while (follower.animElapsed >= 1) {
           follower.animElapsed -= 1;
@@ -2058,6 +2664,8 @@
     scene = "library";
     modalOpen = false;
     activeBubble = null;
+    typeState.lastInviteNpc = null;
+    setBgmTrack("library", 2.4);
     prologueHintEl.classList.add("hidden");
     hudEl.classList.remove("hidden");
     controlsHintEl.classList.remove("hidden");
@@ -2380,117 +2988,216 @@
       g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
     };
 
-    // Podłoga z postarzanych dębowych desek (słoje, sęki, fazy krawędzi, gwoździe)
-    const plankTones = ["#1b1424", "#21182b", "#17111f", "#251c30", "#1e1627", "#191321"];
-    r(0, 240, LIB_W, LIB_H - 240, "#17111f");
+    // Pomocnik: pajęczyna pikselowa w narożniku (dirX/dirY: 1 lub -1)
+    function drawCobweb(targetCtx, cx, cy, size, dirX = 1, dirY = 1) {
+      targetCtx.fillStyle = "rgba(182, 192, 184, 0.24)";
+      for (let i = 0; i <= size; i += 2) {
+        targetCtx.fillRect(Math.round(cx + i * dirX), Math.round(cy + Math.floor(i * 0.28) * dirY), 2, 2);
+        targetCtx.fillRect(Math.round(cx + Math.floor(i * 0.28) * dirX), Math.round(cy + i * dirY), 2, 2);
+        targetCtx.fillRect(Math.round(cx + Math.floor(i * 0.72) * dirX), Math.round(cy + Math.floor(i * 0.72) * dirY), 2, 2);
+      }
+      targetCtx.fillStyle = "rgba(155, 168, 158, 0.16)";
+      for (let ring = 8; ring <= size; ring += 8) {
+        for (let step = 0; step <= ring; step += 3) {
+          const rx = Math.round(cx + step * dirX);
+          const ry = Math.round(cy + (ring - step) * dirY);
+          targetCtx.fillRect(rx, ry, 2, 2);
+        }
+      }
+    }
+
+    // Pomocnik: kępka zielonkawej pleśni i drobnych grzybków rozkładu
+    function drawMoldPatch(targetCtx, cx, cy, radius, seedRng, withMushrooms = true) {
+      const mCols = ["rgba(22, 39, 27, 0.72)", "rgba(33, 56, 37, 0.65)", "rgba(48, 74, 47, 0.55)", "rgba(18, 28, 22, 0.75)"];
+      const count = Math.max(6, Math.floor(radius * 0.9));
+      for (let i = 0; i < count; i++) {
+        const ang = seedRng() * Math.PI * 2;
+        const dist = Math.sqrt(seedRng()) * radius;
+        const mx = Math.round(cx + Math.cos(ang) * dist);
+        const my = Math.round(cy + Math.sin(ang) * dist * 0.72);
+        const mw = 4 + Math.floor(seedRng() * 10);
+        const mh = 3 + Math.floor(seedRng() * 7);
+        targetCtx.fillStyle = mCols[Math.floor(seedRng() * mCols.length)];
+        targetCtx.fillRect(mx, my, mw, mh);
+      }
+      if (withMushrooms && seedRng() < 0.75) {
+        const shrooms = 1 + Math.floor(seedRng() * 3);
+        for (let k = 0; k < shrooms; k++) {
+          const sx = Math.round(cx + (seedRng() - 0.5) * radius * 0.9);
+          const sy = Math.round(cy + (seedRng() - 0.5) * radius * 0.55);
+          targetCtx.fillStyle = "#0b0c0c";
+          targetCtx.fillRect(sx - 2, sy - 5, 8, 8);
+          targetCtx.fillStyle = "#8a8576";
+          targetCtx.fillRect(sx + 1, sy - 1, 2, 4);
+          targetCtx.fillStyle = k % 2 === 0 ? "#667858" : "#9c947c";
+          targetCtx.fillRect(sx - 1, sy - 4, 6, 3);
+          targetCtx.fillStyle = "#c7bfa8";
+          targetCtx.fillRect(sx, sy - 4, 3, 1);
+        }
+      }
+    }
+
+    // Podłoga z gnijących, spęczniałych i spróchniałych dębowych desek
+    const plankTones = ["#161517", "#1a191a", "#141615", "#1d1b1c", "#171a17", "#121314", "#1b1718"];
+    r(0, 240, LIB_W, LIB_H - 240, "#101112");
     for (let y = 248, rowIdx = 0; y < LIB_H; y += 32, rowIdx++) {
       let x = rowIdx % 2 === 0 ? 0 : -64;
       while (x < LIB_W) {
         const pw = 128 + Math.floor(rng() * 3) * 32;
         const tone = plankTones[Math.floor(rng() * plankTones.length)];
         r(x, y, pw, 30, tone);
-        // Górna faza deski (subtelny refleks) i dolny cień
-        r(x + 2, y, pw - 2, 2, "rgba(255, 236, 210, 0.035)");
-        r(x + 2, y + 27, pw - 2, 3, "rgba(0, 0, 0, 0.16)");
-        // Wielowarstwowe słoje drewna
+        // Zbutwiała krawędź i wilgotny cień między deskami
+        r(x + 2, y, pw - 2, 2, "rgba(180, 198, 165, 0.025)");
+        r(x + 2, y + 26, pw - 2, 4, "rgba(0, 0, 0, 0.28)");
+        // Ciemne słoje i pęknięcia wilgotnego drewna
         const g1 = 6 + Math.floor(rng() * 5);
         const g2 = 16 + Math.floor(rng() * 6);
-        r(x + 10, y + g1, pw - 24, 2, "rgba(255, 238, 214, 0.03)");
-        r(x + 22, y + g1 + 4, Math.max(16, pw - 54), 2, "rgba(0, 0, 0, 0.1)");
-        r(x + 14, y + g2, pw - 34, 2, "rgba(0, 0, 0, 0.14)");
-        // Okazjonalny sęk w desce
-        if (rng() < 0.24 && pw >= 128) {
-          const kx = x + 36 + Math.floor(rng() * (pw - 72));
-          const ky = y + 10 + Math.floor(rng() * 10);
-          r(kx, ky, 10, 6, "#130e1a");
-          r(kx + 2, ky + 2, 6, 2, "#241b2e");
+        r(x + 10, y + g1, pw - 24, 2, "rgba(175, 194, 160, 0.025)");
+        r(x + 22, y + g1 + 4, Math.max(16, pw - 54), 2, "rgba(0, 0, 0, 0.16)");
+        r(x + 14, y + g2, pw - 34, 2, "rgba(0, 0, 0, 0.22)");
+        // Zbutwiały sęk lub zielonkawy nalot pleśni na desce
+        if (rng() < 0.28 && pw >= 128) {
+          const kx = x + 28 + Math.floor(rng() * (pw - 64));
+          const ky = y + 9 + Math.floor(rng() * 10);
+          r(kx, ky, 12, 7, "#0b0c0d");
+          r(kx + 2, ky + 2, 7, 3, "#1f2920");
         }
-        // Pionowe łączenie desek + dwa kute gwoździe po obu stronach
-        r(x, y, 2, 32, "#0e0a14");
-        r(x + 5, y + 5, 3, 3, "#0d0912");
-        r(x + 5, y + 22, 3, 3, "#0d0912");
-        r(x + pw - 7, y + 5, 3, 3, "#0d0912");
-        r(x + pw - 7, y + 22, 3, 3, "#0d0912");
+        // Co któraś deska ma wyłamaną, spróchniałą dziurę z czarną szparą pod podłogą!
+        if (rng() < 0.14 && pw >= 128 && y > 310 && y < LIB_H - 90) {
+          const hx = x + 24 + Math.floor(rng() * (pw - 68));
+          const hw = 18 + Math.floor(rng() * 24);
+          r(hx, y + 6, hw, 16, "#060508");
+          r(hx + 2, y + 4, hw - 4, 20, "#050407");
+          // Poszarpane drzazgi na krawędzi dziury
+          r(hx - 4, y + 8, 5, 3, "#26211e");
+          r(hx + hw - 1, y + 14, 5, 3, "#26211e");
+          r(hx + 3, y + 23, Math.max(4, hw - 8), 2, "#1c2b1e");
+        }
+        // Pionowe łączenie desek + zardzewiałe gwoździe
+        r(x, y, 3, 32, "#09080c");
+        r(x + 5, y + 5, 3, 3, "#2e1a16");
+        r(x + 5, y + 22, 3, 3, "#2e1a16");
+        r(x + pw - 7, y + 5, 3, 3, "#2e1a16");
+        r(x + pw - 7, y + 22, 3, 3, "#2e1a16");
         x += pw;
       }
-      r(0, y + 30, LIB_W, 2, "#0e0a14");
+      r(0, y + 29, LIB_W, 3, "#09080c");
     }
 
-    // Głęboki cień rzucany przez ściany na deski
-    r(60, 268, LIB_W - 120, 18, "rgba(0,0,0,0.42)");
-    r(60, 286, LIB_W - 120, 14, "rgba(0,0,0,0.2)");
-    r(60, 270, 16, LIB_H - 318, "rgba(0,0,0,0.32)");
-    r(LIB_W - 76, 270, 16, LIB_H - 318, "rgba(0,0,0,0.32)");
+    // Rozległe plamy wilgoci, zgnilizny i pleśni wżarte w deski podłogi
+    for (let i = 0; i < 42; i++) {
+      const mx = 95 + rng() * (LIB_W - 190);
+      const my = 290 + rng() * (LIB_H - 380);
+      drawMoldPatch(g, mx, my, 18 + rng() * 32, rng, rng() < 0.45);
+    }
 
-    // Zdobione królewskie dywany z haftem, fakturą tkaniny, frędzlami i medalionem na skrzyżowaniu naw
+    // Głęboki, wilgotny cień rzucany przez ściany na deski + zacieki pleśni przy listwach
+    r(60, 268, LIB_W - 120, 22, "rgba(0,0,0,0.52)");
+    r(60, 290, LIB_W - 120, 16, "rgba(14,24,16,0.28)");
+    r(60, 270, 20, LIB_H - 318, "rgba(0,0,0,0.42)");
+    r(LIB_W - 80, 270, 20, LIB_H - 318, "rgba(0,0,0,0.42)");
+
+    // Postrzępione, wyblakłe i nadgniłe dywany (zaśniedziały haft, dziury po molach, plamy pleśni)
     function drawOrnateCarpet(x, y, w, h, vertical = false) {
-      r(x - 4, y - 4, w + 8, h + 8, "rgba(0,0,0,0.4)");
-      r(x, y, w, h, "#2b101d");
-      r(x + 4, y + 4, w - 8, h - 8, "#42182b");
-      r(x + 10, y + 10, w - 20, h - 20, "#542038");
-      // Delikatna faktura tkanego aksamitu
+      r(x - 4, y - 4, w + 8, h + 8, "rgba(0,0,0,0.5)");
+      r(x, y, w, h, "#1c0b12");
+      r(x + 4, y + 4, w - 8, h - 8, "#291119");
+      r(x + 10, y + 10, w - 20, h - 20, "#33161f");
+      // Faktura zmatowiałego, wilgotnego aksamitu
       for (let ty = y + 14; ty < y + h - 14; ty += 6) {
-        r(x + 14, ty, w - 28, 2, "rgba(0,0,0,0.08)");
+        r(x + 14, ty, w - 28, 2, "rgba(0,0,0,0.16)");
       }
-      // Podwójny złoty szlak z ornamentem narożnym
-      r(x + 12, y + 12, w - 24, 4, "#c29653");
-      r(x + 12, y + h - 16, w - 24, 4, "#c29653");
-      r(x + 12, y + 12, 4, h - 24, "#c29653");
-      r(x + w - 16, y + 12, 4, h - 24, "#c29653");
-      r(x + 12, y + 12, w - 24, 2, "#ebd08d");
-      r(x + 20, y + 20, w - 40, 2, "#876238");
-      r(x + 20, y + h - 22, w - 40, 2, "#876238");
-      r(x + 20, y + 20, 2, h - 40, "#876238");
-      r(x + w - 22, y + 20, 2, h - 40, "#876238");
+      // Zaśniedziały, przygaszony brązowo-zielonkawy szlak zamiast jasnego złota
+      r(x + 12, y + 12, w - 24, 4, "#756542");
+      r(x + 12, y + h - 16, w - 24, 4, "#756542");
+      r(x + 12, y + 12, 4, h - 24, "#756542");
+      r(x + w - 16, y + 12, 4, h - 24, "#756542");
+      r(x + 12, y + 12, w - 24, 2, "#8f7e56");
+      r(x + 20, y + 20, w - 40, 2, "#4f422d");
+      r(x + 20, y + h - 22, w - 40, 2, "#4f422d");
+      r(x + 20, y + 20, 2, h - 40, "#4f422d");
+      r(x + w - 22, y + 20, 2, h - 40, "#4f422d");
 
-      // Bogaty tkany deseń rombowo-gwiaździsty wzdłuż chodnika
+      // Wyblakły, częściowo zatarty deseń rombowy
       const drawDiamondMotif = (cx, cy) => {
-        r(cx - 14, cy - 4, 28, 8, "#45192d");
-        r(cx - 4, cy - 14, 8, 28, "#45192d");
-        r(cx - 10, cy - 10, 20, 20, "#662844");
-        r(cx - 6, cy - 6, 12, 12, "#45192d");
-        r(cx - 4, cy - 4, 8, 8, "#b88c4b");
-        r(cx - 2, cy - 2, 4, 4, "#f0d38c");
+        if (rng() < 0.22) return; // zatarte przez wilgoć fragmenty
+        r(cx - 14, cy - 4, 28, 8, "#291019");
+        r(cx - 4, cy - 14, 8, 28, "#291019");
+        r(cx - 10, cy - 10, 20, 20, "#3f1c27");
+        r(cx - 6, cy - 6, 12, 12, "#291019");
+        r(cx - 4, cy - 4, 8, 8, "#6e5d3d");
+        r(cx - 2, cy - 2, 4, 4, "#948358");
       };
 
       if (!vertical) {
         for (let cx = x + 56; cx < x + w - 56; cx += 72) {
           drawDiamondMotif(cx, y + Math.floor(h / 2));
         }
+        // Postrzępione, częściowo wyrwane frędzle
         for (let fy = y + 6; fy < y + h - 6; fy += 8) {
-          r(x - 10, fy, 10, 4, "#b58b4e");
-          r(x - 10, fy, 4, 4, "#d9b471");
-          r(x + w, fy, 10, 4, "#b58b4e");
-          r(x + w + 6, fy, 4, 4, "#d9b471");
+          if (rng() > 0.28) {
+            const fl = 5 + Math.floor(rng() * 7);
+            r(x - fl, fy, fl, 4, "#6b5d3f");
+          }
+          if (rng() > 0.28) {
+            const fr = 5 + Math.floor(rng() * 7);
+            r(x + w, fy, fr, 4, "#6b5d3f");
+          }
         }
       } else {
         for (let cy = y + 56; cy < y + h - 56; cy += 72) {
           drawDiamondMotif(x + Math.floor(w / 2), cy);
         }
         for (let fx = x + 6; fx < x + w - 6; fx += 8) {
-          r(fx, y + h, 4, 10, "#b58b4e");
-          r(fx, y + h + 6, 4, 4, "#d9b471");
+          if (rng() > 0.25) {
+            const fb = 5 + Math.floor(rng() * 7);
+            r(fx, y + h, 4, fb, "#6b5d3f");
+          }
+        }
+      }
+
+      // Wyżarte dziury, rozdarcia i plamy pleśni na dywanie
+      const rotCount = Math.max(6, Math.floor((w + h) / 145));
+      for (let i = 0; i < rotCount; i++) {
+        const rx = x + 14 + rng() * Math.max(10, w - 42);
+        const ry = y + 14 + rng() * Math.max(10, h - 42);
+        if (rng() < 0.45) {
+          // Przetarta dziura odsłaniająca zgniłe deski pod spodem
+          const rw = 12 + Math.floor(rng() * 20);
+          const rh = 10 + Math.floor(rng() * 16);
+          r(rx - 2, ry - 2, rw + 4, rh + 4, "#14090d");
+          r(rx, ry, rw, rh, "#151615");
+          r(rx + 2, ry + Math.floor(rh / 2), rw - 4, 2, "#09080c");
+        } else {
+          // Wilgotna, zielonkawa plama pleśni na tkaninie
+          drawMoldPatch(g, rx + 8, ry + 8, 12 + rng() * 14, rng, false);
         }
       }
     }
     drawOrnateCarpet(120, 608, LIB_W - 240, 108, false);
     drawOrnateCarpet(1364, 272, 152, 836, true);
 
-    // Centralny medalion na skrzyżowaniu dywanów (otwarte skrzyżowanie z subtelnym śladem Żółtego Znaku)
+    // Centralny medalion na skrzyżowaniu dywanów — zaśniedziały, popękany z zatartym Żółtym Znakiem
     const mcx = 1440, mcy = 662;
-    drawPixelHalo(g, mcx, mcy, 74, "#381425");
-    drawPixelHalo(g, mcx, mcy, 66, "#b88c4b");
-    drawPixelHalo(g, mcx, mcy, 60, "#4f1e35");
-    drawPixelHalo(g, mcx, mcy, 44, "#662844");
-    drawPixelHalo(g, mcx, mcy, 38, "#c99f57");
-    drawPixelHalo(g, mcx, mcy, 34, "#301222");
-    // Subtelny glif (Żółty Znak wpleciony w mozaikę posadzki)
-    r(mcx - 2, mcy - 24, 4, 48, "#d9b471");
-    r(mcx - 18, mcy - 10, 36, 4, "#d9b471");
-    r(mcx - 12, mcy + 8, 24, 4, "#c99f57");
-    r(mcx - 18, mcy - 18, 4, 10, "#b88c4b");
-    r(mcx + 14, mcy - 18, 4, 10, "#b88c4b");
-    r(mcx - 4, mcy - 4, 8, 8, "#f0d38c");
+    drawPixelHalo(g, mcx, mcy, 74, "#240e17");
+    drawPixelHalo(g, mcx, mcy, 66, "#78663d");
+    drawPixelHalo(g, mcx, mcy, 60, "#30131e");
+    drawPixelHalo(g, mcx, mcy, 44, "#3d1926");
+    drawPixelHalo(g, mcx, mcy, 38, "#8a7545");
+    drawPixelHalo(g, mcx, mcy, 34, "#1d0c14");
+    // Zatarty Żółty Znak + ukośne pęknięcie przechodzące przez środek medalionu
+    r(mcx - 2, mcy - 24, 4, 48, "#b09551");
+    r(mcx - 18, mcy - 10, 36, 4, "#b09551");
+    r(mcx - 12, mcy + 8, 24, 4, "#967e42");
+    r(mcx - 18, mcy - 18, 4, 10, "#856e39");
+    r(mcx + 14, mcy - 18, 4, 10, "#856e39");
+    r(mcx - 4, mcy - 4, 8, 8, "#cfa95b");
+    // Pęknięcie i kępka mchu na krawędzi medalionu
+    for (let k = -26; k < 32; k += 4) {
+      r(mcx + k, mcy + Math.round(k * 0.45), 4, 2, "#0c0a0d");
+    }
+    drawMoldPatch(g, mcx - 46, mcy + 34, 14, rng, false);
+    drawMoldPatch(g, mcx + 42, mcy - 36, 12, rng, false);
 
     // Krwawy ślad atramentu i szkarłatnych płatków prowadzący w głąb Skrzydła Zachodniego do Księgi I
     const scarletTrail = [
@@ -2504,173 +3211,238 @@
       r(tx - 2, ty + 6, 4, 3, "#d44256");
     }
 
-    // Żelazna Krata do podziemnego Lochu Biblioteki (Archiwum Południowe)
+    // Zardzewiała, omszała Krata do podziemnego Lochu Biblioteki (Archiwum Południowe)
     const dgx = libDungeon.x - 42;
     const dgy = libDungeon.y - 22;
-    r(dgx - 6, dgy - 6, 96, 56, "#1f192b");
-    r(dgx - 4, dgy - 4, 92, 52, "#352c47");
-    r(dgx, dgy, 84, 44, "#06040a");
-    // Chłodna otchłań pod kratą
-    drawPixelHalo(g, libDungeon.x, libDungeon.y, 26, "rgba(130, 32, 54, 0.14)");
-    // Kute żelazne pręty i poprzeczka
+    drawMoldPatch(g, libDungeon.x - 36, libDungeon.y + 20, 20, rng, true);
+    drawMoldPatch(g, libDungeon.x + 40, libDungeon.y - 16, 18, rng, false);
+    r(dgx - 6, dgy - 6, 96, 56, "#18161a");
+    r(dgx - 4, dgy - 4, 92, 52, "#29272b");
+    r(dgx, dgy, 84, 44, "#050408");
+    drawPixelHalo(g, libDungeon.x, libDungeon.y, 28, "rgba(122, 28, 44, 0.18)");
     for (let bx = dgx + 8; bx < dgx + 80; bx += 12) {
-      r(bx, dgy, 4, 44, "#2c2838");
-      r(bx, dgy, 2, 44, "#4e4861");
+      r(bx, dgy, 4, 44, "#292226");
+      r(bx, dgy, 2, 44, "#4a3833");
+      // Zacieki rdzy i wilgotny mech na prętach
+      r(bx, dgy + 8 + ((bx * 3) % 18), 4, 7, "#633223");
+      if (bx % 24 === 8) r(bx - 1, dgy + 2, 5, 5, "#243b27");
     }
-    r(dgx, dgy + 19, 84, 5, "#252130");
-    r(dgx, dgy + 19, 84, 2, "#59526e");
+    r(dgx, dgy + 19, 84, 5, "#241d21");
+    r(dgx, dgy + 19, 84, 2, "#5c3326");
 
-    // Północna ściana z kamiennych ciosów (fazowane bloki + pęknięcia + boazeria)
-    r(0, 0, LIB_W, 250, "#120e1c");
-    const stoneTones = ["#181226", "#1d162e", "#151021", "#201933", "#191326"];
+    // Północna ściana z zawilgoconych, pękających kamiennych ciosów + zacieki pleśni
+    r(0, 0, LIB_W, 250, "#0e0d12");
+    const stoneTones = ["#15141a", "#19181e", "#121417", "#1a1c1d", "#161519", "#141817"];
     for (let sy = 14, sr = 0; sy < 240; sy += 24, sr++) {
       for (let sx = sr % 2 === 0 ? 0 : -28; sx < LIB_W; sx += 56) {
         const col = stoneTones[Math.floor(rng() * stoneTones.length)];
         r(sx + 2, sy + 2, 52, 20, col);
-        r(sx + 2, sy + 2, 52, 2, "rgba(255,245,230,0.03)");
-        r(sx + 2, sy + 20, 52, 2, "rgba(0,0,0,0.22)");
+        r(sx + 2, sy + 2, 52, 2, "rgba(185,205,180,0.025)");
+        r(sx + 2, sy + 20, 52, 2, "rgba(0,0,0,0.3)");
+        // Okazjonalne pęknięcie ciosu i zaciek wilgoci
+        if (rng() < 0.22) {
+          r(sx + 14, sy + 4, 2, 14, "#09080c");
+          r(sx + 16, sy + 12, 8, 2, "#09080c");
+        }
+        if (rng() < 0.16) {
+          r(sx + 6, sy + 4, 26, 12, "rgba(24, 44, 29, 0.35)");
+        }
       }
     }
-    // Górny kamienny gzyms z ząbkami i dolna rzeźbiona boazeria
-    r(0, 0, LIB_W, 14, "#241b36");
-    r(0, 12, LIB_W, 4, "#0b0812");
+    // Górny popękany gzyms i zbutwiała boazeria
+    r(0, 0, LIB_W, 14, "#1c1a21");
+    r(0, 12, LIB_W, 4, "#08070b");
     for (let dx = 12; dx < LIB_W; dx += 24) {
-      r(dx, 14, 12, 4, "#1e162e");
+      if (rng() > 0.16) r(dx, 14, 12, 4, "#17151c");
     }
-    r(0, 238, LIB_W, 32, "#291d36");
-    r(0, 238, LIB_W, 4, "#4a3861");
-    r(0, 242, LIB_W, 2, "#140e1c");
-    r(0, 266, LIB_W, 4, "#0d0914");
+    r(0, 238, LIB_W, 32, "#1f1b1f");
+    r(0, 238, LIB_W, 4, "#332e33");
+    r(0, 242, LIB_W, 2, "#0d0b0f");
+    r(0, 266, LIB_W, 4, "#09080b");
     for (let px = 68; px < LIB_W - 68; px += 44) {
-      r(px, 246, 36, 18, "#1c1426");
-      r(px + 2, 248, 32, 14, "#2f2240");
-      r(px + 4, 250, 28, 2, "#3f2f54");
+      r(px, 246, 36, 18, "#141216");
+      r(px + 2, 248, 32, 14, rng() < 0.2 ? "#19241b" : "#221e23");
+      r(px + 4, 250, 28, 2, "#302b33");
+      if (rng() < 0.24) {
+        r(px + 14, 246, 2, 18, "#08070a");
+      }
     }
 
-    // Sekcje ściany: kamienne pilastry, ostrołukowe okna z ukośnymi smugami księżyca, regały z drabinkami i kinkiety
+    // Sekcje ściany: popękane pilastry, zbite witraże z kałużami na podłodze, zbutwiałe regały, bluszcz i pajęczyny
     let shelfCounter = 0;
+    let secIndex = 0;
     for (const sec of libWallSections) {
       const x = sec.x;
+      secIndex++;
 
-      // Rzeźbiony kamienny pilaster oddzielający sekcje ściany
-      r(x - 14, 14, 28, 226, "#1f182e");
-      r(x - 10, 14, 6, 226, "#2c2340");
-      r(x - 2, 14, 4, 226, "#161124");
-      r(x + 6, 14, 6, 226, "#140f21");
-      r(x - 18, 14, 36, 10, "#312647");
-      r(x - 18, 228, 36, 12, "#2d2342");
+      // Spękany kamienny pilaster z wilgotnymi zaciekami i pnączami
+      r(x - 14, 14, 28, 226, "#18171d");
+      r(x - 10, 14, 6, 226, "#222129");
+      r(x - 2, 14, 4, 226, "#100f14");
+      r(x + 6, 14, 6, 226, "#121414");
+      r(x - 18, 14, 36, 10, "#24222b");
+      r(x - 18, 228, 36, 12, "#1f241f");
+      // Zacieki zgnilizny spływające w dół pilastra
+      r(x - 8, 24, 5, 64 + (secIndex % 3) * 32, "rgba(22, 42, 26, 0.5)");
+      r(x + 2, 160, 6, 68, "rgba(26, 48, 30, 0.48)");
+      // Pęknięcie pilastra
+      r(x - 12, 86, 16, 2, "#08070a");
+      r(x - 4, 88, 10, 2, "#08070a");
+      // Pajęczyna przy głowicy pilastra
+      drawCobweb(g, x + 14, 24, 24, 1, 1);
 
       if (sec.type === "window") {
         const wx = x + 64;
         const wy = 22;
-        // Ostrołukowa rzeźbiona kamienna rama okna ze zwornikiem
-        r(wx - 10, wy + 34, 148, 174, "#261e38");
-        r(wx - 2, wy + 18, 132, 24, "#261e38");
-        r(wx + 12, wy + 6, 104, 18, "#261e38");
-        r(wx + 30, wy - 2, 68, 14, "#261e38");
-        r(wx + 52, wy - 6, 24, 14, "#3b2f57"); // zwornik łuku
+        // Ostrołukowa, spękana kamienna rama okna
+        r(wx - 10, wy + 34, 148, 174, "#1d1b24");
+        r(wx - 2, wy + 18, 132, 24, "#1d1b24");
+        r(wx + 12, wy + 6, 104, 18, "#1d1b24");
+        r(wx + 30, wy - 2, 68, 14, "#1d1b24");
+        r(wx + 52, wy - 6, 24, 14, "#2d2a36");
         // Wewnętrzna głęboka rama
-        r(wx - 4, wy + 36, 136, 168, "#100c1a");
-        r(wx + 4, wy + 20, 120, 22, "#100c1a");
-        r(wx + 18, wy + 10, 92, 16, "#100c1a");
-        r(wx + 36, wy + 2, 56, 12, "#100c1a");
+        r(wx - 4, wy + 36, 136, 168, "#0c0b12");
+        r(wx + 4, wy + 20, 120, 22, "#0c0b12");
+        r(wx + 18, wy + 10, 92, 16, "#0c0b12");
+        r(wx + 36, wy + 2, 56, 12, "#0c0b12");
 
-        // Witrażowe nocne szyby (głęboki gradient + ołowiana kratownica + gwiazdki i rozeta)
-        r(wx + 4, wy + 38, 120, 162, "#182442");
-        r(wx + 10, wy + 22, 108, 174, "#1e2e54");
-        r(wx + 22, wy + 12, 84, 120, "#263b6b");
-        r(wx + 38, wy + 6, 52, 64, "#324e87");
-        r(wx + 16, wy + 44, 96, 84, "#2b4275");
-        // Rozeta witrażowa w szczycie łuku
-        drawPixelHalo(g, wx + 64, wy + 32, 16, "#466aad");
-        drawPixelHalo(g, wx + 64, wy + 32, 8, "#6f95d6");
-        // Migoczące gwiazdki i poświata księżyca za oknem
-        r(wx + 24, wy + 52, 4, 4, "#9cc0f5");
-        r(wx + 92, wy + 66, 4, 4, "#8ab2ed");
-        r(wx + 38, wy + 104, 2, 2, "#9cc0f5");
-        r(wx + 82, wy + 114, 4, 4, "#a8c9fa");
-        // Ołowiane szprosy i ukośny maswerk
-        r(wx + 62, wy + 4, 4, 198, "#110d1c");
-        r(wx + 32, wy + 22, 3, 180, "#171226");
-        r(wx + 93, wy + 22, 3, 180, "#171226");
-        r(wx + 4, wy + 90, 120, 4, "#110d1c");
-        r(wx + 4, wy + 144, 120, 4, "#110d1c");
-        // Kamienny parapet z cieniem
-        r(wx - 14, wy + 202, 156, 10, "#3b2f54");
-        r(wx - 14, wy + 202, 156, 3, "#544475");
-        r(wx - 14, wy + 212, 156, 4, "#0d0914");
+        // Brudne, chorobliwe nocne witraże (chłodna, zgniło-księżycowa poświata)
+        r(wx + 4, wy + 38, 120, 162, "#142129");
+        r(wx + 10, wy + 22, 108, 174, "#1a2b33");
+        r(wx + 22, wy + 12, 84, 120, "#213840");
+        r(wx + 38, wy + 6, 52, 64, "#2b4a52");
+        r(wx + 16, wy + 44, 96, 84, "#233c42");
+        drawPixelHalo(g, wx + 64, wy + 32, 16, "#395e61");
+        drawPixelHalo(g, wx + 64, wy + 32, 8, "#59827f");
+        // Ołowiane szprosy
+        r(wx + 62, wy + 4, 4, 198, "#0c0b12");
+        r(wx + 32, wy + 22, 3, 180, "#12111a");
+        r(wx + 93, wy + 22, 3, 180, "#12111a");
+        r(wx + 4, wy + 90, 120, 4, "#0c0b12");
+        r(wx + 4, wy + 144, 120, 4, "#0c0b12");
 
-        // Prawdziwe ukośne smugi światła księżycowego (z przerwami po szprosach!) na deskach podłogi
+        // Wybite kwatery szyby z ciemną pustką i ostrymi odłamkami szkła!
+        r(wx + 35, wy + 94, 27, 46, "#07070c");
+        r(wx + 35, wy + 94, 10, 8, "#29464d");
+        r(wx + 52, wy + 130, 10, 10, "#29464d");
+        if (secIndex % 4 === 0) {
+          r(wx + 66, wy + 148, 27, 46, "#07070c");
+          r(wx + 82, wy + 148, 11, 10, "#29464d");
+        }
+        // Zwisające z góry zgniłe pnącza i pajęczyny w oknie
+        r(wx + 16, wy + 34, 4, 54, "#1a301e");
+        r(wx + 20, wy + 42, 4, 34, "#244028");
+        r(wx + 102, wy + 36, 4, 44, "#1a301e");
+        drawCobweb(g, wx + 4, wy + 38, 22, 1, 1);
+        drawCobweb(g, wx + 124, wy + 38, 22, -1, 1);
+
+        // Omszały parapet z zaciekami wody deszczowej
+        r(wx - 14, wy + 202, 156, 10, "#27252e");
+        r(wx - 14, wy + 202, 156, 3, "#3b3842");
+        r(wx + 10, wy + 202, 42, 5, "#1f3623");
+        r(wx + 96, wy + 203, 30, 5, "#1f3623");
+        r(wx - 14, wy + 212, 156, 4, "#0a090d");
+
+        // Chore, zielonkawo-sine smugi światła księżycowego na podłodze + wilgotna kałuża pod rozbitym oknem!
         for (let step = 0; step < 34; step++) {
           const sy = 272 + step * 4;
           const sx = wx + 8 + Math.round(step * 1.35);
-          const alpha = Math.max(0.01, 0.085 * (1 - step / 36));
-          const col = `rgba(125, 168, 245, ${alpha.toFixed(3)})`;
-          // 2 główne pasy światła rozdzielone cieniem środkowego szprosu
+          const alpha = Math.max(0.01, 0.065 * (1 - step / 36));
+          const col = `rgba(116, 168, 164, ${alpha.toFixed(3)})`;
           r(sx, sy, 48, 4, col);
           r(sx + 56, sy, 48, 4, col);
         }
+        // Kałuża deszczówki i pleśni na deskach pod oknem
+        drawPixelHalo(g, wx + 66, 304, 34, "rgba(18, 34, 38, 0.55)");
+        drawPixelHalo(g, wx + 64, 302, 22, "rgba(42, 74, 78, 0.35)");
+        r(wx + 52, 298, 16, 2, "rgba(148, 196, 192, 0.25)");
       } else {
         const sx = x + 16;
         const sy = 18;
-        // Bogato rzeźbiona zabudowa regału ściennego
-        r(sx - 6, sy, 256, 12, "#4a3242");
-        r(sx - 6, sy, 256, 3, "#6b4a60");
-        r(sx - 4, sy + 12, 252, 4, "#100a12");
-        r(sx, sy + 14, 244, 210, "#2b1d28");
-        r(sx + 8, sy + 16, 228, 200, "#140d16");
-        r(sx + 2, sy + 14, 4, 208, "#422d3d");
-        r(sx + 238, sy + 14, 4, 208, "#422d3d");
+        // Zawilgocona, zbutwiała zabudowa regału ściennego
+        r(sx - 6, sy, 256, 12, "#2f2326");
+        r(sx - 6, sy, 256, 3, "#453639");
+        r(sx - 4, sy + 12, 252, 4, "#0b090c");
+        r(sx, sy + 14, 244, 210, "#1f181c");
+        r(sx + 8, sy + 16, 228, 200, "#0e0b0f");
+        r(sx + 2, sy + 14, 4, 208, "#2e2328");
+        r(sx + 238, sy + 14, 4, 208, "#2e2328");
         drawShelfRowsToCtx(g, sx + 8, sy + 6, sec.rows, 52, 46, 228);
 
-        // Drewniana drabinka biblioteczna oparta o co drugi regał ścienny!
+        // Plamy pleśni i zwisające pajęczyny na regale ściennym
+        drawCobweb(g, sx + 8, sy + 16, 24, 1, 1);
+        drawCobweb(g, sx + 236, sy + 16, 22, -1, 1);
+        drawMoldPatch(g, sx + 26, sy + 206, 18, rng, false);
+        drawMoldPatch(g, sx + 216, sy + 196, 16, rng, false);
+        // Ciemny zaciek z sufitu po grzbietach ksiąg
+        r(sx + 92 + (shelfCounter % 3) * 32, sy + 14, 14, 118, "rgba(14, 26, 17, 0.42)");
+
+        // Nadgniła drabinka biblioteczna (z brakującym szczebelkiem!) oparta o co drugi regał
         if (shelfCounter % 2 === 1) {
           const lx = sx + 178;
-          r(lx - 2, sy + 20, 32, 206, "rgba(0,0,0,0.22)");
-          r(lx, sy + 16, 5, 210, "#5c3c2e");
-          r(lx + 1, sy + 16, 2, 210, "#7d5542");
-          r(lx + 24, sy + 16, 5, 210, "#5c3c2e");
-          r(lx + 25, sy + 16, 2, 210, "#7d5542");
-          for (let ry = sy + 32; ry < sy + 218; ry += 22) {
-            r(lx + 4, ry, 21, 4, "#4a3025");
-            r(lx + 4, ry, 21, 2, "#6e4938");
+          r(lx - 2, sy + 20, 32, 206, "rgba(0,0,0,0.28)");
+          r(lx, sy + 16, 5, 210, "#3b2c25");
+          r(lx + 1, sy + 16, 2, 210, "#523e35");
+          r(lx + 24, sy + 16, 5, 210, "#3b2c25");
+          r(lx + 25, sy + 16, 2, 210, "#523e35");
+          for (let ry = sy + 32, rung = 0; ry < sy + 218; ry += 22, rung++) {
+            if (rung === 4) {
+              // Złamany szczebel!
+              r(lx + 4, ry, 7, 4, "#30231d");
+              r(lx + 19, ry + 2, 6, 3, "#30231d");
+              continue;
+            }
+            r(lx + 4, ry, 21, 4, "#30231d");
+            r(lx + 4, ry, 21, 2, "#4a372e");
           }
         }
         shelfCounter++;
       }
 
-      // Kuty kinkiet ścienny z ciepłą, okrągłą poświatą skupioną przy płomieniu
+      // Zardzewiały kinkiet ścienny — co trzecia świeca wygasła, reszta tli się słabym, chorym światłem
       const cx = x;
       const cy = 158;
-      drawPixelHalo(g, cx, cy - 12, 48, "rgba(245, 185, 85, 0.05)");
-      drawPixelHalo(g, cx, cy - 13, 28, "rgba(250, 200, 102, 0.08)");
-      drawPixelHalo(g, cx, cy - 14, 14, "rgba(255, 226, 145, 0.16)");
-      r(cx - 6, cy + 4, 12, 22, "#1f1724");
-      r(cx - 9, cy, 18, 5, "#947342");
-      r(cx - 9, cy, 18, 2, "#bd9659");
-      r(cx - 4, cy + 5, 8, 14, "#6e5330");
-      r(cx - 3, cy - 12, 6, 12, "#efe6d5");
-      r(cx - 3, cy - 18, 6, 6, "#f7c459");
-      r(cx - 2, cy - 20, 4, 5, "#fff2b3");
+      const lit = secIndex % 3 !== 0;
+      if (lit) {
+        drawPixelHalo(g, cx, cy - 12, 42, "rgba(214, 162, 74, 0.045)");
+        drawPixelHalo(g, cx, cy - 13, 24, "rgba(232, 180, 88, 0.07)");
+        drawPixelHalo(g, cx, cy - 14, 12, "rgba(247, 206, 118, 0.14)");
+      }
+      r(cx - 6, cy + 4, 12, 22, "#19151c");
+      r(cx - 9, cy, 18, 5, "#5e4a30");
+      r(cx - 9, cy, 18, 2, "#7d6442");
+      r(cx - 4, cy + 5, 8, 14, "#473724");
+      // Skapujący wosk
+      r(cx - 5, cy + 2, 2, 10, "#bdb39e");
+      r(cx - 3, cy - (lit ? 10 : 6), 6, lit ? 10 : 6, "#cfc5b0");
+      if (lit) {
+        r(cx - 3, cy - 16, 6, 6, "#e6ad49");
+        r(cx - 2, cy - 18, 4, 5, "#fae49b");
+      } else {
+        // Wygasły knot i smużka szarego dymu
+        r(cx - 1, cy - 9, 2, 3, "#120f14");
+        r(cx - 1, cy - 16, 2, 6, "rgba(150, 162, 158, 0.25)");
+        r(cx + 1, cy - 22, 2, 6, "rgba(150, 162, 158, 0.16)");
+      }
     }
 
-    // Mury boczne i południowy z kamiennymi blokami i gzymsem
+    // Mury boczne i południowy — zawilgocone, popękane z nalotem pleśni
     const drawBorderWall = (wx, wy, ww, wh) => {
-      r(wx, wy, ww, wh, "#0f0b17");
+      r(wx, wy, ww, wh, "#0c0b10");
       for (let by = wy; by < wy + wh; by += 28) {
         for (let bx = wx; bx < wx + ww; bx += 28) {
-          r(bx + 2, by + 2, Math.min(24, wx + ww - bx - 2), Math.min(24, wy + wh - by - 2), "#171124");
+          r(bx + 2, by + 2, Math.min(24, wx + ww - bx - 2), Math.min(24, wy + wh - by - 2), (bx + by) % 56 === 0 ? "#141817" : "#15141a");
         }
       }
     };
     drawBorderWall(0, 0, 60, LIB_H);
     drawBorderWall(LIB_W - 60, 0, 60, LIB_H);
     drawBorderWall(0, LIB_H - 48, LIB_W, 48);
-    r(60, 270, 4, LIB_H - 318, "#392c52");
-    r(LIB_W - 64, 270, 4, LIB_H - 318, "#392c52");
-    r(60, LIB_H - 52, LIB_W - 120, 4, "#42335e");
+    r(60, 270, 4, LIB_H - 318, "#252928");
+    r(LIB_W - 64, 270, 4, LIB_H - 318, "#252928");
+    r(60, LIB_H - 52, LIB_W - 120, 4, "#252928");
 
-    // Zgubione kartki pergaminu, zwoje i otwarte księgi na podłodze (klimatyczne detale bez kolizji)
+    // Zawilgocone, pożółkłe i nadgniłe kartki pergaminu, rozlany atrament oraz grzyby na podłodze
     const paperSpots = [
       [310, 695], [510, 560], [880, 740], [1160, 520], [1295, 760],
       [1585, 535], [1760, 765], [2020, 580], [2310, 735], [2620, 560],
@@ -2679,27 +3451,28 @@
     for (let i = 0; i < paperSpots.length; i++) {
       const [px, py] = paperSpots[i];
       if (i % 3 === 0) {
-        // Luźna kartka z zapisanymi wierszami
-        r(px + 2, py + 2, 18, 12, "rgba(0,0,0,0.34)");
-        r(px, py, 18, 12, "#d4c7ae");
-        r(px + 2, py + 2, 14, 8, "#e6dbc3");
-        r(px + 4, py + 4, 10, 2, "#7d6e5d");
-        r(px + 4, py + 7, 8, 2, "#7d6e5d");
+        // Nadgniła kartka z plamą wilgoci i atramentu
+        r(px + 2, py + 2, 18, 12, "rgba(0,0,0,0.42)");
+        r(px, py, 18, 12, "#8f866f");
+        r(px + 2, py + 2, 14, 8, "#a69c82");
+        r(px + 4, py + 4, 10, 2, "#4a4338");
+        r(px + 10, py + 6, 5, 4, "#223322");
       } else if (i % 3 === 1) {
-        // Zwinięty zwój z czerwoną pieczęcią
-        r(px + 2, py + 2, 20, 8, "rgba(0,0,0,0.34)");
-        r(px, py, 20, 8, "#cbbda3");
-        r(px + 2, py, 16, 4, "#e3d7be");
-        r(px + 8, py + 2, 4, 4, "#a82c3e");
+        // Zapleśniały zwój z pękniętą pieczęcią
+        r(px + 2, py + 2, 20, 8, "rgba(0,0,0,0.42)");
+        r(px, py, 20, 8, "#877e69");
+        r(px + 2, py, 16, 4, "#9e947b");
+        r(px + 8, py + 2, 4, 4, "#751f2d");
       } else {
-        // Dwie rozsypane kartki pod kątem
-        r(px, py, 14, 10, "#c7b99f");
-        r(px + 10, py + 6, 14, 10, "#dfd2ba");
-        r(px + 12, py + 9, 8, 2, "#786958");
+        // Rozdarte kartki i czarna plama atramentu
+        drawPixelHalo(g, px + 8, py + 6, 12, "rgba(8, 7, 12, 0.55)");
+        r(px, py, 14, 10, "#857c68");
+        r(px + 10, py + 6, 14, 10, "#998f76");
+        r(px + 12, py + 9, 8, 2, "#474036");
       }
     }
 
-    // 2. Pre-render wolnostojących regałów z bogatszym gzymsem, tabliczką mosiężną i losowymi księgami
+    // 2. Pre-render zbutwiałych wolnostojących regałów (pleśń, pęknięcia, pajęczyny, zaśniedziałe tabliczki)
     for (const s of libBookshelves) {
       const cw = s.w + 20;
       const ch = s.tall + 24;
@@ -2712,32 +3485,42 @@
         sg.fillStyle = c;
         sg.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
       };
-      sr(2, s.tall - 2, s.w + 16, 18, "rgba(0,0,0,0.46)");
+      sr(2, s.tall - 2, s.w + 16, 18, "rgba(0,0,0,0.52)");
       sr(8, 2, s.w + 4, s.tall + 4, OUT);
-      sr(10, 8, s.w, s.tall - 4, "#2d1e29");
-      sr(18, 16, s.w - 16, s.tall - 22, "#140d15");
-      // Słoje drewna na bokach i pilastrach
-      sr(12, 14, 5, s.tall - 18, "#452f3f");
-      sr(12, 14, 2, s.tall - 18, "#593e52");
-      sr(10 + s.w - 7, 14, 5, s.tall - 18, "#452f3f");
-      sr(10 + s.w - 7, 14, 2, s.tall - 18, "#593e52");
-      // Rzeźbiony górny gzyms z mosiężną tabliczką działu
+      sr(10, 8, s.w, s.tall - 4, "#21191e");
+      sr(18, 16, s.w - 16, s.tall - 22, "#0d0a0e");
+      // Zawilgocone pilastry regału
+      sr(12, 14, 5, s.tall - 18, "#30252b");
+      sr(12, 14, 2, s.tall - 18, "#3d3036");
+      sr(10 + s.w - 7, 14, 5, s.tall - 18, "#30252b");
+      sr(10 + s.w - 7, 14, 2, s.tall - 18, "#3d3036");
+      // Zbutwiały górny gzyms
       sr(4, 2, s.w + 12, 13, OUT);
-      sr(6, 4, s.w + 8, 10, "#4c3445");
-      sr(6, 4, s.w + 8, 3, "#6b4b62");
+      sr(6, 4, s.w + 8, 10, "#33262c");
+      sr(6, 4, s.w + 8, 3, "#47373e");
       for (let dx = 12; dx < s.w + 4; dx += 12) {
-        sr(dx, 14, 6, 3, "#3b2735");
+        if (rng() > 0.22) sr(dx, 14, 6, 3, "#261c21");
       }
-      // Mosiężna tabliczka na środku gzymsu
+      // Zaśniedziała, zieleniejąca tabliczka mosiężna
       const mx = Math.floor(cw / 2);
-      sr(mx - 18, 5, 36, 8, "#8c6935");
-      sr(mx - 16, 6, 32, 6, "#cfa55b");
-      sr(mx - 12, 8, 24, 2, "#735428");
-      // Dolny cokół
-      sr(8, s.tall - 6, s.w + 4, 10, "#3b2735");
-      sr(10, s.tall - 6, s.w, 2, "#5c3f52");
+      sr(mx - 18, 5, 36, 8, "#4f472c");
+      sr(mx - 16, 6, 32, 6, "#786c43");
+      sr(mx - 12, 8, 24, 2, "#384534");
+      // Omszały dolny cokół
+      sr(8, s.tall - 6, s.w + 4, 10, "#261e22");
+      sr(10, s.tall - 6, s.w, 2, "#383633");
 
       drawShelfRowsToCtx(sg, 18, 4, s.rows, 52, 44, s.w - 16);
+
+      // Pajęczyny i nalot pleśni na wolnostojących regałach
+      drawCobweb(sg, 18, 16, 22, 1, 1);
+      drawCobweb(sg, s.w + 2, 16, 20, -1, 1);
+      drawMoldPatch(sg, 28, s.tall - 10, 16, rng, false);
+      drawMoldPatch(sg, s.w - 12, s.tall - 8, 14, rng, false);
+      // Zacieki z góry na boku regału
+      sr(12, 24, 5, 42 + Math.floor(rng() * 50), "rgba(26, 48, 30, 0.5)");
+      sr(10 + s.w - 7, 90, 5, 60, "rgba(26, 48, 30, 0.45)");
+
       s.canvas = sc;
     }
 
@@ -3035,6 +3818,31 @@
     items.sort((a, b) => a.sortY - b.sortY);
     for (const it of items) it.draw();
 
+    // Atmosfera gnijącej Biblioteki: unoszące się zarodniki pleśni, opary wilgoci i ciężka winieta
+    ctx.save();
+    for (let i = 0; i < 42; i++) {
+      const worldX = ((i * 211 + animTime * (5 + (i % 4) * 2)) % LIB_W + LIB_W) % LIB_W;
+      const worldY = ((i * 137 + Math.sin(animTime * 0.7 + i) * 26 + 260) % (LIB_H - 290)) + 260;
+      const sx = Math.round(worldX - camX);
+      const sy = Math.round(worldY - camY);
+      if (sx < -8 || sx > VIEW_W + 8 || sy < -8 || sy > VIEW_H + 8) continue;
+      const alpha = 0.16 + 0.14 * Math.sin(animTime * 1.6 + i * 1.9);
+      ctx.fillStyle = i % 3 === 0 ? `rgba(148, 178, 134, ${alpha.toFixed(3)})` : `rgba(186, 182, 162, ${alpha.toFixed(3)})`;
+      const sz = i % 5 === 0 ? 4 : 2;
+      ctx.fillRect(sx, sy, sz, sz);
+    }
+
+    // Duszna, wilgotna winieta z lekkim przerzedzeniem wokół bohatera
+    const px = player.x - camX;
+    const py = player.y - 20 - camY;
+    const libVig = ctx.createRadialGradient(px, py, 140, px, py, 760);
+    libVig.addColorStop(0.0, "rgba(0, 0, 0, 0)");
+    libVig.addColorStop(0.58, "rgba(10, 14, 12, 0.24)");
+    libVig.addColorStop(1.0, "rgba(6, 7, 10, 0.62)");
+    ctx.fillStyle = libVig;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    ctx.restore();
+
     // Podpowiedź [E]
     if (!modalOpen && !cutsceneOpen) {
       const near = findNearestLibraryInteractable();
@@ -3044,7 +3852,8 @@
     }
 
     if (activeBubble && !modalOpen && !cutsceneOpen) {
-      drawSpeechBubble(activeBubble.x - camX, activeBubble.y - camY, activeBubble.text, activeBubble.speaker);
+      const revealChars = typeState.bubbleRef === activeBubble ? typeState.bubbleShown : 0;
+      drawSpeechBubble(activeBubble.x - camX, activeBubble.y - camY, activeBubble.text, activeBubble.speaker, 430, { revealChars });
     }
   }
 
@@ -3183,6 +3992,8 @@
   // Próbkowanie krzywych ścieżek na gęste polilinie z szybkim AABB (przyspiesza obliczenia pola odległości ~10x)
   const forestTrails = [];
   const forestTrailSegments = [];
+  const forestGraph = {};
+  for (const key of Object.keys(FOREST_NODES)) forestGraph[key] = [];
   for (const [fromKey, ctrl, toKey, hw] of FOREST_TRAIL_DEFS) {
     const p0 = FOREST_NODES[fromKey];
     const p2 = FOREST_NODES[toKey];
@@ -3207,7 +4018,9 @@
       segs.push(seg);
       forestTrailSegments.push(seg);
     }
-    forestTrails.push({ pts, segs, hw, minX, minY, maxX, maxY });
+    forestTrails.push({ fromKey, toKey, pts, segs, hw, minX, minY, maxX, maxY });
+    forestGraph[fromKey].push({ to: toKey, pts });
+    forestGraph[toKey].push({ to: fromKey, pts: pts.slice().reverse() });
   }
 
   // Odległość ze znakiem do przestrzeni przechodniej (< 0 = ścieżka/polana, > 0 = gęsty las)
@@ -3238,9 +4051,9 @@
     return minD + wobble;
   }
 
-  // Pre-renderowane, ręcznie pikselowane sprite'y drzew i krzewów (klasyczny 16-bit pixel-art, zero matematycznych blobów!)
+  // Pre-renderowane, ręcznie pikselowane sprite'y drzew i krzewów (mroczny, gotycki las pixel-art)
   function buildForestSprites() {
-    const OUT = "#09100c";
+    const OUT = "#06050a";
 
     // Renderuje ręcznie narysowany szablon ASCII na ostry sprite pixel-art z automatycznym obrysem
     function renderAsciiSprite(rows, paletteMap, scale = 3, outline = OUT) {
@@ -3453,27 +4266,27 @@
     ];
 
     const pinePalettes = [
-      { "0": "#0c1c14", "1": "#142e20", "2": "#204731", "3": "#2f6344", "4": "#46855b", a: "#1c120d", b: "#2e1e15", c: "#452e20", d: "#5e402d", m: "#2f5938" },
-      { "0": "#0b191f", "1": "#132933", "2": "#1d3f4a", "3": "#2b5966", "4": "#417a85", a: "#1b120f", b: "#2c1d18", c: "#402b23", d: "#573b30", m: "#2a5448" },
-      { "0": "#101c0f", "1": "#1b3018", "2": "#2a4a24", "3": "#3d6932", "4": "#578c44", a: "#1e130d", b: "#332116", c: "#4a3020", d: "#63422c", m: "#3c6934" }
+      { "0": "#070b0d", "1": "#0d1619", "2": "#142327", "3": "#1d3238", "4": "#2b464d", a: "#110b0d", b: "#1c1214", c: "#291b1c", d: "#382626", m: "#192924" },
+      { "0": "#080912", "1": "#101424", "2": "#182036", "3": "#24304a", "4": "#344463", a: "#110c12", b: "#1c141c", c: "#291d26", d: "#382933", m: "#1a2433" },
+      { "0": "#0a0d0b", "1": "#121a15", "2": "#1c2920", "3": "#283a2d", "4": "#374f3d", a: "#120c0b", b: "#1f1512", c: "#2e1f1a", d: "#402b24", m: "#203022" }
     ];
 
     const oakPalettes = [
-      { "0": "#0e1d13", "1": "#17301f", "2": "#244a2e", "3": "#366940", "4": "#528c58", a: "#1e130e", b: "#332017", c: "#4a3022", d: "#664430", m: "#35633a", k: "#0d0706" },
-      { "0": "#151f0f", "1": "#223316", "2": "#344f22", "3": "#4c7030", "4": "#6c9643", a: "#21150f", b: "#382418", c: "#523524", d: "#6e4932", m: "#446e34", k: "#0d0706" },
-      { "0": "#0e1d1d", "1": "#17302e", "2": "#234a46", "3": "#346962", "4": "#4c8c82", a: "#1d1311", b: "#30201c", c: "#473028", d: "#614237", m: "#2f6154", k: "#0d0706" }
+      { "0": "#080b0c", "1": "#101718", "2": "#192625", "3": "#243835", "4": "#344f4a", a: "#120c0d", b: "#1f1415", c: "#2e1f1e", d: "#402c29", m: "#1c2e26", k: "#050408" },
+      { "0": "#0d080f", "1": "#18101c", "2": "#26192b", "3": "#38253d", "4": "#4d3452", a: "#140d11", b: "#21161b", c: "#302026", d: "#422d33", m: "#252130", k: "#050408" },
+      { "0": "#070c10", "1": "#0e1921", "2": "#172833", "3": "#223947", "4": "#304f5e", a: "#120d10", b: "#1e161a", c: "#2c2024", d: "#3d2c30", m: "#192b30", k: "#050408" }
     ];
 
     const birchPalettes = [
-      { "0": "#182412", "1": "#263b1b", "2": "#3b5929", "3": "#567d3a", "4": "#7aa652", a: "#59544e", b: "#857f77", c: "#b8b2a8", d: "#e3ddd3", k: "#24201e" },
-      { "0": "#29180d", "1": "#422814", "2": "#663f1e", "3": "#8f5c2b", "4": "#bf8341", a: "#544f49", b: "#807a72", c: "#b0a99f", d: "#dbd5cb", k: "#24201e" },
-      { "0": "#15241d", "1": "#223b2e", "2": "#345946", "3": "#4c7d62", "4": "#6ca684", a: "#5c5750", b: "#878179", c: "#bab4aa", d: "#e6e0d6", k: "#262220" }
+      { "0": "#111317", "1": "#1d2129", "2": "#2c333d", "3": "#3f4957", "4": "#576475", a: "#38353b", b: "#575259", c: "#7d777f", d: "#a69fa8", k: "#151217" },
+      { "0": "#1a090d", "1": "#2e1118", "2": "#471a24", "3": "#662633", "4": "#873544", a: "#363138", b: "#544e56", c: "#7a737c", d: "#a199a3", k: "#151217" },
+      { "0": "#0c1114", "1": "#162024", "2": "#223238", "3": "#31464d", "4": "#445e66", a: "#3a373d", b: "#59545c", c: "#807a82", d: "#a8a1ab", k: "#17141a" }
     ];
 
     const bushPalettes = [
-      { "0": "#0c1a12", "1": "#152e1e", "2": "#22472e", "3": "#346944", "4": "#4e8c5d", a: "#2b1c14", b: "#591522", r: "#992639", R: "#d95567" },
-      { "0": "#131f0f", "1": "#213618", "2": "#335224", "3": "#4b7534", "4": "#6c9c4a", a: "#2b1c14", b: "#243554", r: "#446594", R: "#7ea7db" },
-      { "0": "#0e1d1a", "1": "#18332d", "2": "#264f46", "3": "#397063", "4": "#539484", a: "#2b1c14", b: "#18332d", r: "#264f46", R: "#397063" }
+      { "0": "#080d0c", "1": "#101c19", "2": "#192c27", "3": "#254038", "4": "#36594d", a: "#1a1212", b: "#470f1b", r: "#821d31", R: "#bf364c" },
+      { "0": "#0a0d12", "1": "#131924", "2": "#1d2738", "3": "#2b394f", "4": "#3d506b", a: "#1a1212", b: "#1d2842", r: "#364b75", R: "#6180b5" },
+      { "0": "#0c0a0f", "1": "#17131d", "2": "#241d2e", "3": "#342a42", "4": "#483a59", a: "#1a1212", b: "#1c1824", r: "#2d2638", R: "#453a54" }
     ];
 
     const pines = pinePalettes.map((pal) => ({
@@ -3500,24 +4313,24 @@
       canvas: renderAsciiSprite(BUSH_ART, pal, 3, OUT)
     }));
 
-    // Omszały pniak z naturalnymi korzeniami i drobnym grzybkiem + omszały głaz leśny
+    // Omszały pniak z naturalnymi korzeniami i krwistym grzybkiem + ciemny głaz leśny
     const stump = {
       anchorX: 30,
       anchorY: 46,
       canvas: renderAsciiSprite(
         STUMP_ART,
         {
-          "2": "#5c3f2b",
-          "3": "#825c40",
-          "4": "#a87c59",
-          a: "#1f140e",
-          b: "#362318",
-          c: "#4f3424",
-          d: "#694732",
-          m: "#315c35",
-          g: "#942b38",
-          k: "#c94958",
-          s: "#dfd5c0"
+          "2": "#382924",
+          "3": "#523d35",
+          "4": "#6e5449",
+          a: "#120c0c",
+          b: "#211716",
+          c: "#332421",
+          d: "#45312c",
+          m: "#1d3328",
+          g: "#781d2b",
+          k: "#b33245",
+          s: "#bfb6ab"
         },
         3,
         OUT
@@ -3528,17 +4341,17 @@
       anchorX: 32,
       anchorY: 40,
       canvas: buildPixelGridSprite(32, 24, ({ setPx, fillR }) => {
-        fillR(6, 11, 20, 10, "#2f333b");
-        fillR(9, 7, 14, 12, "#414752");
-        fillR(11, 8, 9, 6, "#58606e");
-        fillR(12, 8, 5, 3, "#707a8a");
-        fillR(17, 11, 1, 5, "#23262e"); fillR(18, 15, 2, 1, "#23262e");
-        fillR(8, 9, 6, 3, "#2b5230"); fillR(9, 9, 4, 2, "#417847");
-        setPx(22, 16, "#2b5230"); setPx(23, 15, "#417847");
+        fillR(6, 11, 20, 10, "#1d1f29");
+        fillR(9, 7, 14, 12, "#2a2e3b");
+        fillR(11, 8, 9, 6, "#3b4052");
+        fillR(12, 8, 5, 3, "#50576b");
+        fillR(17, 11, 1, 5, "#12141c"); fillR(18, 15, 2, 1, "#12141c");
+        fillR(8, 9, 6, 3, "#1b3027"); fillR(9, 9, 4, 2, "#29473a");
+        setPx(22, 16, "#1b3027"); setPx(23, 15, "#29473a");
       }, OUT, 2)
     };
 
-    // Ręcznie pikselowana dzika Sałata
+    // Ręcznie pikselowana dzika Sałata (subtelnie widoczna w mroku lasu)
     const LETTUCE_ART = [
       "....3333....",
       "..3444322...",
@@ -3550,7 +4363,7 @@
     ];
     const lettuce = renderAsciiSprite(
       LETTUCE_ART,
-      { "0": "#1c4723", "1": "#296632", "2": "#3d9443", "3": "#65c75c", "4": "#a8ed8c" },
+      { "0": "#14301f", "1": "#1f4a2e", "2": "#2e7040", "3": "#4da159", "4": "#8ad483" },
       3,
       OUT
     );
@@ -3858,24 +4671,24 @@
     ];
 
     const dirtRamp = [
-      [38, 33, 25], // wilgotny skraj ziemi i ściółki
-      [53, 43, 33], // ciemna ziemia leśna
-      [68, 54, 41], // ubita ścieżka
-      [83, 66, 50], // przetarty jasny środek
-      [98, 79, 60]  // suche, piaszczyste przetarcia
+      [21, 18, 24], // mokry popiół i cień na skraju ścieżki
+      [30, 26, 32], // ciemna ziemia nocna
+      [40, 34, 40], // ubity zimny trakt
+      [51, 44, 50], // przetarty popielaty środek
+      [63, 55, 60]  // blade, suche przetarcia w blasku księżyca
     ];
     const meadowRamp = [
-      [27, 45, 28], // cień na skraju polany
-      [36, 59, 34], // ciemniejsza trawa
-      [46, 74, 42], // główna murawa polany
-      [58, 92, 50], // słoneczne plamy trawy
-      [71, 109, 59] // jasne prześwity słońca
+      [13, 19, 21], // głęboki chłód na skraju polany
+      [18, 27, 29], // zgaszona trawa nocna
+      [24, 36, 36], // główna, zwiędła murawa polany
+      [31, 46, 44], // księżycowe prześwity
+      [39, 57, 53]  // chłodny blask na mchu
     ];
     const forestFloorRamp = [
-      [12, 22, 16], // najgłębszy cień pod koronami
-      [17, 31, 22], // ciemna ściółka
-      [24, 42, 29], // mech leśny
-      [32, 54, 36]  // jaśniejsze kępy mchu
+      [7, 9, 13],   // otchłanny cień pod koronami
+      [10, 14, 19], // martwa ściółka
+      [14, 19, 24], // nocny mech
+      [19, 26, 31]  // zimne kępy mchu przy ścieżkach
     ];
 
     function pickRgb(ramp, val, x, y) {
@@ -3974,45 +4787,45 @@
       const [ox, oy, sw, sh] = pathStones[i];
       const sx = Math.round(FOREST_COTTAGE.x * 0.5 + ox - sw * 0.5);
       const sy = Math.round(FOREST_COTTAGE.y * 0.5 + oy);
-      gctx.fillStyle = "#1d241c";
+      gctx.fillStyle = "#10121a";
       gctx.fillRect(sx - 1, sy - 1, sw + 2, sh + 2);
-      gctx.fillStyle = i % 3 === 0 ? "#6e665c" : i % 3 === 1 ? "#5c554d" : "#665e54";
+      gctx.fillStyle = i % 3 === 0 ? "#47434d" : i % 3 === 1 ? "#3a3740" : "#403c45";
       gctx.fillRect(sx, sy, sw, sh);
-      gctx.fillStyle = "#8a8175";
+      gctx.fillStyle = "#5e5966";
       gctx.fillRect(sx + 1, sy, Math.max(2, sw - 2), 1);
-      gctx.fillStyle = "#453f39";
+      gctx.fillStyle = "#29262e";
       gctx.fillRect(sx + 1, sy + sh - 1, Math.max(2, sw - 2), 1);
     }
-    // Drobne rabatki z kwiatkami przy ganku i wzdłuż ścieżki
+    // Drobne rabatki z mrocznymi kwiatkami przy ganku i wzdłuż ścieżki
     const gardenFlowers = [
-      [-48, -6, "#de4e5f"], [-42, -2, "#f5e6b8"], [-54, 2, "#b57edc"],
-      [44, -6, "#de4e5f"], [50, -1, "#f5e6b8"], [38, 3, "#de4e5f"],
-      [-18, 24, "#f5e6b8"], [19, 32, "#de4e5f"], [-17, 50, "#b57edc"], [18, 56, "#f5e6b8"]
+      [-48, -6, "#b82e43"], [-42, -2, "#cfc6b6"], [-54, 2, "#7c5fa3"],
+      [44, -6, "#b82e43"], [50, -1, "#cfc6b6"], [38, 3, "#b82e43"],
+      [-18, 24, "#cfc6b6"], [19, 32, "#b82e43"], [-17, 50, "#7c5fa3"], [18, 56, "#cfc6b6"]
     ];
     for (const [fx, fy, fcol] of gardenFlowers) {
       const gx = Math.round(FOREST_COTTAGE.x * 0.5 + fx);
       const gy = Math.round(FOREST_COTTAGE.y * 0.5 + fy);
-      gctx.fillStyle = "#2b4d2a";
+      gctx.fillStyle = "#172621";
       gctx.fillRect(gx - 2, gy, 5, 3);
-      gctx.fillStyle = "#3f6e3c";
+      gctx.fillStyle = "#243b32";
       gctx.fillRect(gx - 1, gy - 1, 3, 2);
       gctx.fillStyle = fcol;
       gctx.fillRect(gx, gy - 1, 2, 2);
     }
 
     // Naturalne skupiska detali na ziemi (zamiast przypadkowych kropek!):
-    // 1. Rozłożyste kępy paproci wzdłuż krawędzi lasu i polan
+    // 1. Rozłożyste kępy nocnych paproci wzdłuż krawędzi lasu i polan
     function drawFernCluster(cx, cy) {
-      gctx.fillStyle = "#122115";
+      gctx.fillStyle = "#0a1012";
       gctx.fillRect(cx - 4, cy + 1, 9, 3);
-      gctx.fillStyle = "#224226";
+      gctx.fillStyle = "#142422";
       gctx.fillRect(cx - 4, cy - 1, 9, 2);
       gctx.fillRect(cx - 2, cy - 3, 5, 5);
-      gctx.fillStyle = "#356339";
+      gctx.fillStyle = "#203834";
       gctx.fillRect(cx - 3, cy - 1, 3, 1);
       gctx.fillRect(cx + 1, cy - 1, 3, 1);
       gctx.fillRect(cx - 1, cy - 3, 2, 3);
-      gctx.fillStyle = "#4d854f";
+      gctx.fillStyle = "#2e4f47";
       gctx.fillRect(cx - 2, cy - 2, 1, 1);
       gctx.fillRect(cx + 2, cy - 2, 1, 1);
       gctx.fillRect(cx, cy - 3, 1, 1);
@@ -4024,9 +4837,9 @@
       const len = 7 + Math.floor(rng() * 7);
       for (let s = 0; s < len; s++) {
         const thick = s < 3 ? 2 : 1;
-        gctx.fillStyle = "#1f140f";
+        gctx.fillStyle = "#110d12";
         gctx.fillRect(Math.round(rx), Math.round(ry) + 1, thick + 1, thick);
-        gctx.fillStyle = s < 4 ? "#422d20" : "#332219";
+        gctx.fillStyle = s < 4 ? "#2b2022" : "#21191c";
         gctx.fillRect(Math.round(rx), Math.round(ry), thick, thick);
         rx += dirX + (rng() - 0.5) * 0.7;
         ry += dirY + (rng() - 0.5) * 0.7;
@@ -4041,18 +4854,18 @@
         const oy = Math.round(cy + (rng() - 0.5) * 7);
         const sw = 2 + Math.floor(rng() * 3);
         const sh = 2 + (rng() < 0.35 ? 1 : 0);
-        gctx.fillStyle = "#261e17";
+        gctx.fillStyle = "#141218";
         gctx.fillRect(ox, oy + 1, sw + 1, sh);
-        gctx.fillStyle = k === 0 ? "#695d52" : "#544a40";
+        gctx.fillStyle = k === 0 ? "#45404a" : "#343038";
         gctx.fillRect(ox, oy, sw, sh);
-        gctx.fillStyle = "#85786b";
+        gctx.fillStyle = "#5c5663";
         gctx.fillRect(ox, oy, Math.max(1, sw - 1), 1);
       }
     }
 
-    // 4. Zawieje opadłych liści przy skraju ścieżek (skupiska zamiast pojedynczych kropek)
+    // 4. Zawieje opadłych, rdzawych liści przy skraju ścieżek
     function drawLeafDrift(cx, cy) {
-      const lCols = ["#6b4226", "#85522d", "#9e6738", "#573922"];
+      const lCols = ["#421f24", "#54272b", "#382126", "#2e1a1f"];
       const cnt = 5 + Math.floor(rng() * 6);
       for (let k = 0; k < cnt; k++) {
         const lx = Math.round(cx + (rng() - 0.5) * 16);
@@ -4063,17 +4876,17 @@
       }
     }
 
-    // 5. Kępki polnych kwiatów i wysokiej trawy na polanach
+    // 5. Kępki bladych i krwistych kwiatów na zwiędłych polanach
     function drawMeadowPatch(cx, cy) {
-      const fCols = ["#f2e7c4", "#e3c06b", "#8fbbe6", "#d95d6f"];
+      const fCols = ["#cfc6b6", "#b83549", "#6a7fa8", "#7d5b91"];
       const col = fCols[Math.floor(rng() * fCols.length)];
       const cnt = 3 + Math.floor(rng() * 4);
       for (let k = 0; k < cnt; k++) {
         const fx = Math.round(cx + (rng() - 0.5) * 14);
         const fy = Math.round(cy + (rng() - 0.5) * 10);
-        gctx.fillStyle = "#274727";
+        gctx.fillStyle = "#142422";
         gctx.fillRect(fx, fy + 1, 2, 2);
-        gctx.fillStyle = "#487844";
+        gctx.fillStyle = "#243d38";
         gctx.fillRect(fx - 1, fy, 1, 2);
         gctx.fillRect(fx + 2, fy, 1, 2);
         if (k < 3) {
@@ -4196,29 +5009,161 @@
     }
   }
 
+  function createForestWanderNpc({ avatarKey, nodeKey, dirRow, invite, speed, pauseMin, pauseMax, allowedNodes }) {
+    const pos = FOREST_NODES[nodeKey];
+    const spec = AVATAR_SPECS[avatarKey];
+    return {
+      avatarKey,
+      x: pos.x,
+      y: pos.y,
+      dirRow,
+      active: true,
+      invite,
+      currentNode: nodeKey,
+      prevNode: null,
+      targetNode: null,
+      pathPts: null,
+      pathIdx: 0,
+      speed,
+      pauseMin,
+      pauseMax,
+      pauseTimer: 0.4 + Math.random() * 1.0,
+      allowedNodes,
+      moving: false,
+      animElapsed: 0,
+      animFrame: spec?.idleFrame ?? 0
+    };
+  }
+
+  function updateForestWanderNpc(npc, dt) {
+    if (!npc || !npc.active) return;
+    const spec = AVATAR_SPECS[npc.avatarKey];
+    const dxP = player.x - npc.x;
+    const dyP = player.y - npc.y;
+    const distP = Math.hypot(dxP, dyP);
+
+    // Gdy gracz podchodzi blisko, NPC zatrzymuje się i obraca w jego stronę (łatwa interakcja)
+    if (distP < 215) {
+      npc.dirRow = vectorToDirRow(dxP, dyP, npc.dirRow);
+      npc.moving = false;
+      npc.animElapsed = 0;
+      npc.animFrame = spec?.idleFrame ?? 0;
+      npc.pauseTimer = Math.max(npc.pauseTimer, 0.75);
+      return;
+    }
+
+    if (npc.pauseTimer > 0) {
+      npc.pauseTimer -= dt;
+      npc.moving = false;
+      npc.animElapsed = 0;
+      npc.animFrame = spec?.idleFrame ?? 0;
+      return;
+    }
+
+    // Wybór kolejnej połączonej ścieżki w grafie lasu
+    if (!npc.pathPts) {
+      const allEdges = (forestGraph[npc.currentNode] || []).filter(
+        (e) => !npc.allowedNodes || npc.allowedNodes.has(e.to)
+      );
+      if (allEdges.length === 0) {
+        npc.pauseTimer = 2.0;
+        return;
+      }
+      const nonBack = allEdges.filter((e) => e.to !== npc.prevNode);
+      let pool = nonBack.length > 0 ? nonBack : allEdges;
+
+      // Gdy NPC jest bardzo daleko od gracza, z ~48% szansą wybiera kierunek bliższy graczowi,
+      // aby łatwiej było na niego naturalnie trafić na rozległych ścieżkach lasu
+      if (distP > 920 && pool.length > 1 && Math.random() < 0.48) {
+        pool = pool
+          .slice()
+          .sort((a, b) => {
+            const na = FOREST_NODES[a.to];
+            const nb = FOREST_NODES[b.to];
+            return Math.hypot(na.x - player.x, na.y - player.y) - Math.hypot(nb.x - player.x, nb.y - player.y);
+          })
+          .slice(0, Math.max(1, Math.ceil(pool.length / 2)));
+      }
+
+      const chosen = pool[Math.floor(Math.random() * pool.length)];
+      npc.pathPts = chosen.pts;
+      npc.pathIdx = 1;
+      npc.targetNode = chosen.to;
+    }
+
+    // Płynny marsz po punktach krzywej ścieżki z zachowaniem skrótu perspektywicznego osi Y
+    const prevX = npc.x;
+    const prevY = npc.y;
+    let remaining = npc.speed * dt;
+    while (remaining > 0 && npc.pathPts && npc.pathIdx < npc.pathPts.length) {
+      const wp = npc.pathPts[npc.pathIdx];
+      const wx = wp.x - npc.x;
+      const wy = wp.y - npc.y;
+      const wGroundDist = Math.hypot(wx, wy / PERSP_Y_SCALE);
+      if (wGroundDist <= remaining) {
+        npc.x = wp.x;
+        npc.y = wp.y;
+        remaining -= wGroundDist;
+        npc.pathIdx++;
+      } else {
+        const t = remaining / wGroundDist;
+        npc.x += wx * t;
+        npc.y += wy * t;
+        remaining = 0;
+      }
+    }
+
+    resolveForestCircle(npc, 14);
+
+    if (npc.pathPts && npc.pathIdx >= npc.pathPts.length) {
+      npc.prevNode = npc.currentNode;
+      npc.currentNode = npc.targetNode;
+      npc.targetNode = null;
+      npc.pathPts = null;
+      npc.pathIdx = 0;
+      npc.pauseTimer = npc.pauseMin + Math.random() * (npc.pauseMax - npc.pauseMin);
+    }
+
+    const mdx = npc.x - prevX;
+    const mdy = npc.y - prevY;
+    const mGroundDist = Math.hypot(mdx, mdy / PERSP_Y_SCALE);
+    if (mGroundDist > 0.25) {
+      npc.dirRow = vectorToDirRow(mdx, mdy / PERSP_Y_SCALE, npc.dirRow);
+      if (!npc.moving) {
+        npc.moving = true;
+        npc.animElapsed = 0;
+        npc.animFrame = ((spec?.idleFrame ?? 0) + 1) % (spec?.frames ?? 4);
+      } else {
+        npc.animElapsed += dt * (spec?.fps ?? 6) * 0.85;
+        while (npc.animElapsed >= 1) {
+          npc.animElapsed -= 1;
+          npc.animFrame = (npc.animFrame + 1) % (spec?.frames ?? 4);
+        }
+      }
+    } else {
+      npc.moving = false;
+      npc.animElapsed = 0;
+      npc.animFrame = spec?.idleFrame ?? 0;
+    }
+  }
+
   function enterForest() {
     scene = "forest";
     modalOpen = false;
     activeBubble = null;
+    typeState.lastInviteNpc = null;
+    setBgmTrack("forest", 2.4);
 
-    // Losowe punkty dla Myśliwego i Wilka na krętych ścieżkach lasu
-    const hunterSpots = [
-      { ...FOREST_NODES.nB },
-      { ...FOREST_NODES.nA },
-      { ...FOREST_NODES.nJ },
-      { ...FOREST_NODES.nC }
-    ];
-    const wolfSpots = [
-      { ...FOREST_NODES.nD },
-      { ...FOREST_NODES.nE },
-      { ...FOREST_NODES.nK },
-      { ...FOREST_NODES.nG }
-    ];
-
-    const hPos = hunterSpots[Math.floor(Math.random() * hunterSpots.length)];
-    const wPos = wolfSpots[Math.floor(Math.random() * wolfSpots.length)];
-    const kPos = { ...FOREST_NODES.center }; // Środek lasu
+    // Losowe węzły startowe dla Myśliwego i Wilka na krętych ścieżkach lasu
+    const hunterNodeKeys = ["nB", "nA", "nJ", "nC"];
+    const wolfNodeKeys = ["nD", "nE", "nK", "nG"];
+    const hNodeKey = hunterNodeKeys[Math.floor(Math.random() * hunterNodeKeys.length)];
+    const wNodeKey = wolfNodeKeys[Math.floor(Math.random() * wolfNodeKeys.length)];
     const bPos = { x: FOREST_COTTAGE.x, y: FOREST_COTTAGE.y + 42 }; // Babcia przed drzwiami chatki
+
+    const hunterAllowed = new Set(Object.keys(FOREST_NODES).filter((k) => k !== "grandma"));
+    const wolfAllowed = new Set(Object.keys(FOREST_NODES).filter((k) => k !== "grandma" && k !== "start"));
+    const kapturekAllowed = new Set(["center", "nD", "nJ", "nE", "nK", "nG", "nC", "nB", "clearing1", "clearing3"]);
 
     // 4 Sałaty rozmieszczone bezpośrednio na krętych ścieżkach lasu
     const lettuceTrailIndices = [1, 9, 12, 6];
@@ -4228,7 +5173,7 @@
       return { x: Math.round(mid.x), y: Math.round(mid.y), taken: false };
     });
 
-    // Zając Patrik na KAŻDEJ z 3 organicznych polan — ucieka w obrębie polany i omija drzewa
+    // Zając Patrik na KAŻDEJ z 3 organicznych polan — kica swobodnie po polanie i ucieka przed graczem
     const clearingGlades = FOREST_GLADES.filter((g) => g.kind === "clearing");
     const rabbits = clearingGlades.map((g, idx) => ({
       id: `r${idx + 1}`,
@@ -4244,6 +5189,9 @@
       moving: false,
       animElapsed: 0,
       animFrame: AVATAR_SPECS.patrik.idleFrame,
+      wanderX: null,
+      wanderY: null,
+      wanderPause: 0.8 + Math.random() * 1.8,
       caught: false
     }));
 
@@ -4258,9 +5206,36 @@
       kapturekProbed: false,
       wolfState: "unmet", // "unmet" | "wild" | "threatened" | "friendly" | "slain_by_kapturek"
       kapturekState: "waiting", // "waiting" | "following" | "dead" | "devourer"
-      hunter: { x: hPos.x, y: hPos.y, dirRow: DIR_ROW.down, active: true, invite: "Stój, wędrowcze... Ten las nie wybacza pustych dłoni." },
-      wolf: { x: wPos.x, y: wPos.y, dirRow: DIR_ROW.down_left, active: true, invite: "Pachniesz popiołem zza krawędzi kartki... Podejdź." },
-      kapturek: { x: kPos.x, y: kPos.y, dirRow: DIR_ROW.down, active: true, invite: "Ktoś znów zszedł ze ścieżki... Zatrzymaj się na chwilę." },
+      hunter: createForestWanderNpc({
+        avatarKey: "hunter",
+        nodeKey: hNodeKey,
+        dirRow: DIR_ROW.down,
+        invite: "Stój, wędrowcze... Ten las nie wybacza pustych dłoni.",
+        speed: 108,
+        pauseMin: 1.0,
+        pauseMax: 2.3,
+        allowedNodes: hunterAllowed
+      }),
+      wolf: createForestWanderNpc({
+        avatarKey: "wolf",
+        nodeKey: wNodeKey,
+        dirRow: DIR_ROW.down_left,
+        invite: "Pachniesz popiołem zza krawędzi kartki... Podejdź.",
+        speed: 132,
+        pauseMin: 0.7,
+        pauseMax: 1.7,
+        allowedNodes: wolfAllowed
+      }),
+      kapturek: createForestWanderNpc({
+        avatarKey: "kapturek",
+        nodeKey: "center",
+        dirRow: DIR_ROW.down,
+        invite: "Ktoś znów zszedł ze ścieżki... Zatrzymaj się na chwilę.",
+        speed: 88,
+        pauseMin: 1.4,
+        pauseMax: 2.9,
+        allowedNodes: kapturekAllowed
+      }),
       grandma: { x: bPos.x, y: bPos.y },
       followers: {
         wolf: { active: false, x: 0, y: 0, facing: -1, dirRow: DIR_ROW.left, moving: false, animElapsed: 0, animFrame: AVATAR_SPECS.wolf.idleFrame },
@@ -4329,6 +5304,7 @@
     if (souvenirs.length > 0) extraNote += `\n\n[PAMIĄTKI] Zdobyto: ${souvenirs.map((s) => s.name).join(", ")} (możesz je złożyć przy Biurku Poświęcenia).`;
 
     const showEndingModal = () => {
+      playOrbTrophySound(orbColor);
       openModal({
         title,
         orb: { cls: orbCls, label: orbLabel },
@@ -5582,6 +6558,172 @@
     drawPixelHalo(ctx, cx - 44, cy - 102, 20, "rgba(255, 224, 140, 0.16)");
   }
 
+  // ============================================================================
+  // MGLISTA POŚWIATA I MGŁA WOJNY W LESIE (przerzedza się wokół gracza)
+  // ============================================================================
+  function buildForestFogTile() {
+    const N = 256;
+    const c = document.createElement("canvas");
+    c.width = N;
+    c.height = N;
+    const g = c.getContext("2d");
+    const img = g.createImageData(N, N);
+    const data = img.data;
+
+    // Płynny szum cykliczny (bez szwów przy powtarzaniu kafelka)
+    function periodicNoise(px, py, period) {
+      const fx = (px / N) * period;
+      const fy = (py / N) * period;
+      const ix = Math.floor(fx) % period;
+      const iy = Math.floor(fy) % period;
+      const ix1 = (ix + 1) % period;
+      const iy1 = (iy + 1) % period;
+      const tx = fx - Math.floor(fx);
+      const ty = fy - Math.floor(fy);
+      const u = tx * tx * (3 - 2 * tx);
+      const v = ty * ty * (3 - 2 * ty);
+      const a = hash2D(ix + period * 13, iy + period * 29);
+      const b = hash2D(ix1 + period * 13, iy + period * 29);
+      const c1 = hash2D(ix + period * 13, iy1 + period * 29);
+      const d = hash2D(ix1 + period * 13, iy1 + period * 29);
+      return a + (b - a) * u + (c1 - a) * v + (a - b - c1 + d) * u * v;
+    }
+
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const n1 = periodicNoise(x, y, 4);
+        const n2 = periodicNoise(x, y, 8);
+        const n3 = periodicNoise(x, y, 16);
+        const density = n1 * 0.56 + n2 * 0.30 + n3 * 0.14;
+        // Kwantyzacja do 6 stopni dla spójnego, mrocznego klimatu pixel-art
+        const q = Math.max(0, Math.min(1, (density - 0.34) / 0.52));
+        const stepped = Math.floor(q * 6) / 6;
+        const o = (y * N + x) * 4;
+        // Chłodna, księżycowo-popielata poświata mgły
+        data[o] = 158;
+        data[o + 1] = 172;
+        data[o + 2] = 204;
+        data[o + 3] = Math.round(stepped * 118);
+      }
+    }
+    g.putImageData(img, 0, 0);
+    return c;
+  }
+
+  const forestFogTile = buildForestFogTile();
+  const fogOverlayCanvas = document.createElement("canvas");
+  fogOverlayCanvas.width = VIEW_W / 2; // 640x360 @ 2x — ostra, pikselowa mgła
+  fogOverlayCanvas.height = VIEW_H / 2;
+  const fogCtx = fogOverlayCanvas.getContext("2d");
+
+  function renderForestFog(camX, camY) {
+    const fw = fogOverlayCanvas.width;
+    const fh = fogOverlayCanvas.height;
+    const isDevourer = forestState && forestState.kapturekState === "devourer";
+
+    fogCtx.save();
+    fogCtx.globalCompositeOperation = "source-over";
+    fogCtx.clearRect(0, 0, fw, fh);
+
+    // 1. Gęsta, mroczna zasłona spowijająca oddalone części lasu
+    fogCtx.fillStyle = isDevourer ? "rgba(14, 5, 11, 0.88)" : "rgba(7, 6, 14, 0.87)";
+    fogCtx.fillRect(0, 0, fw, fh);
+
+    // 2. Dwie przesuwające się warstwy mglistej poświaty zakotwiczone w przestrzeni świata
+    const tileN = forestFogTile.width;
+    const drawFogLayer = (scrollX, scrollY, alpha, scale) => {
+      const step = tileN * scale;
+      const ox = -((((camX * 0.5 + scrollX) % step) + step) % step);
+      const oy = -((((camY * 0.5 + scrollY) % step) + step) % step);
+      fogCtx.globalAlpha = alpha;
+      for (let y = oy; y < fh; y += step) {
+        for (let x = ox; x < fw; x += step) {
+          fogCtx.drawImage(forestFogTile, Math.round(x), Math.round(y), step, step);
+        }
+      }
+    };
+    fogCtx.imageSmoothingEnabled = false;
+    drawFogLayer(animTime * 9, animTime * 3.5, 0.44, 1);
+    drawFogLayer(-animTime * 6 + 90, animTime * 5 + 40, 0.28, 1.5);
+    fogCtx.globalAlpha = 1;
+
+    // 3. Przerzedzenie mgły wokół gracza (płynne, żywe prześwitywanie)
+    const px = (player.x - camX) * 0.5;
+    const py = (player.y - 22 - camY) * 0.5;
+    const breathe = Math.sin(animTime * 1.45) * 4;
+    const clearInner = 82 + breathe;   // 164 px pełnej widoczności
+    const clearMid = 158 + breathe;    // 316 px przerzedzającej się mgły
+    const clearOuter = 232 + breathe;  // 464 px skraj widzialności sylwetek
+
+    fogCtx.globalCompositeOperation = "destination-out";
+    const playerCut = fogCtx.createRadialGradient(px, py, clearInner * 0.35, px, py, clearOuter);
+    playerCut.addColorStop(0.0, "rgba(0, 0, 0, 1.0)");
+    playerCut.addColorStop(0.42, "rgba(0, 0, 0, 0.96)");
+    playerCut.addColorStop(0.72, "rgba(0, 0, 0, 0.52)");
+    playerCut.addColorStop(0.90, "rgba(0, 0, 0, 0.16)");
+    playerCut.addColorStop(1.0, "rgba(0, 0, 0, 0.0)");
+    fogCtx.fillStyle = playerCut;
+    fogCtx.fillRect(0, 0, fw, fh);
+
+    // Delikatne rozproszenie mgły wokół ciepłych okien Chatki Babci, gdy jest w pobliżu ekranu
+    const cx = (FOREST_COTTAGE.x - camX) * 0.5;
+    const cy = (FOREST_COTTAGE.y - 88 - camY) * 0.5;
+    if (cx > -160 && cx < fw + 160 && cy > -160 && cy < fh + 160) {
+      const cottageCut = fogCtx.createRadialGradient(cx, cy, 18, cx, cy, 138);
+      cottageCut.addColorStop(0.0, "rgba(0, 0, 0, 0.68)");
+      cottageCut.addColorStop(0.55, "rgba(0, 0, 0, 0.30)");
+      cottageCut.addColorStop(1.0, "rgba(0, 0, 0, 0.0)");
+      fogCtx.fillStyle = cottageCut;
+      fogCtx.fillRect(0, 0, fw, fh);
+    }
+
+    fogCtx.restore();
+
+    // 4. Nałożenie warstwy mgły na scenę lasu (ostre piksele 2x)
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(fogOverlayCanvas, 0, 0, VIEW_W, VIEW_H);
+
+    // 5. Subtelna, eteryczna mglista poświata na granicy przerzedzenia wokół gracza
+    const worldPx = player.x - camX;
+    const worldPy = player.y - 22 - camY;
+    const rimGrad = ctx.createRadialGradient(
+      worldPx,
+      worldPy,
+      clearInner * 1.4,
+      worldPx,
+      worldPy,
+      clearOuter * 2.1
+    );
+    if (isDevourer) {
+      rimGrad.addColorStop(0.0, "rgba(0, 0, 0, 0)");
+      rimGrad.addColorStop(0.45, "rgba(180, 72, 92, 0.09)");
+      rimGrad.addColorStop(0.75, "rgba(120, 62, 96, 0.14)");
+      rimGrad.addColorStop(1.0, "rgba(12, 6, 16, 0.22)");
+    } else {
+      rimGrad.addColorStop(0.0, "rgba(0, 0, 0, 0)");
+      rimGrad.addColorStop(0.45, "rgba(148, 170, 214, 0.08)");
+      rimGrad.addColorStop(0.75, "rgba(116, 136, 178, 0.13)");
+      rimGrad.addColorStop(1.0, "rgba(8, 7, 16, 0.22)");
+    }
+    ctx.fillStyle = rimGrad;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+    // Drobna ciepła poświata latarni Chatki Babci przebijająca przez mgłę
+    const worldCx = FOREST_COTTAGE.x - camX;
+    const worldCy = FOREST_COTTAGE.y - 90 - camY;
+    if (worldCx > -260 && worldCx < VIEW_W + 260 && worldCy > -260 && worldCy < VIEW_H + 260) {
+      const warmGrad = ctx.createRadialGradient(worldCx, worldCy, 10, worldCx, worldCy, 230);
+      warmGrad.addColorStop(0.0, "rgba(255, 200, 108, 0.16)");
+      warmGrad.addColorStop(0.55, "rgba(235, 165, 82, 0.06)");
+      warmGrad.addColorStop(1.0, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = warmGrad;
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    }
+
+    ctx.restore();
+  }
+
   function renderForest() {
     const camX = Math.round(camera.x);
     const camY = Math.round(camera.y);
@@ -5691,8 +6833,8 @@
           rect(hx - 22, hy - 5, 44, 9, "rgba(0,0,0,0.42)");
           drawAvatar(ctx, "hunter", hx, hy, 1.25, {
             dirRow: fs.hunter.dirRow,
-            frameIdx: AVATAR_SPECS.hunter.idleFrame,
-            subtleBob: true,
+            frameIdx: fs.hunter.moving ? fs.hunter.animFrame : AVATAR_SPECS.hunter.idleFrame,
+            subtleBob: !fs.hunter.moving,
             phase: 0.15
           });
         }
@@ -5708,8 +6850,8 @@
           rect(wx - 28, wy - 6, 56, 10, "rgba(0,0,0,0.42)");
           drawAvatar(ctx, "wolf", wx, wy, 1.05, {
             dirRow: fs.wolf.dirRow,
-            frameIdx: AVATAR_SPECS.wolf.idleFrame,
-            subtleBob: true,
+            frameIdx: fs.wolf.moving ? fs.wolf.animFrame : AVATAR_SPECS.wolf.idleFrame,
+            subtleBob: !fs.wolf.moving,
             phase: 0.4
           });
         }
@@ -5725,8 +6867,8 @@
           rect(kx - 16, ky - 5, 32, 8, "rgba(0,0,0,0.4)");
           drawAvatar(ctx, "kapturek", kx, ky, 1.25, {
             dirRow: fs.kapturek.dirRow,
-            frameIdx: AVATAR_SPECS.kapturek.idleFrame,
-            subtleBob: true,
+            frameIdx: fs.kapturek.moving ? fs.kapturek.animFrame : AVATAR_SPECS.kapturek.idleFrame,
+            subtleBob: !fs.kapturek.moving,
             phase: 0.55
           });
         }
@@ -5793,6 +6935,9 @@
     actors.sort((a, b) => a.sortY - b.sortY);
     for (const a of actors) a.draw();
 
+    // Mglista poświata i mroczna zasłona spowijająca dalsze części lasu (przerzedza się wokół gracza)
+    renderForestFog(camX, camY);
+
     // Automatyczne dymki zachęty przy przechodzeniu obok postaci
     if (!modalOpen && !cutsceneOpen) {
       const inviteList = [
@@ -5802,13 +6947,19 @@
       ].filter(Boolean);
 
       let showedInvite = false;
+      let shownInviteName = null;
       for (const inv of inviteList) {
         if (Math.hypot(player.x - inv.x, player.y - (inv.y + 70)) < 190) {
           drawSpeechBubble(inv.x - camX, inv.y - camY, inv.text, inv.name, 360);
           showedInvite = true;
+          shownInviteName = inv.name;
           break;
         }
       }
+      if (shownInviteName && shownInviteName !== typeState.lastInviteNpc) {
+        playVoiceGreeting(shownInviteName);
+      }
+      typeState.lastInviteNpc = shownInviteName;
 
       const near = findNearestForestInteractable();
       if (near) {
@@ -5816,7 +6967,8 @@
       }
 
       if (!showedInvite && activeBubble) {
-        drawSpeechBubble(activeBubble.x - camX, activeBubble.y - camY, activeBubble.text, activeBubble.speaker);
+        const revealChars = typeState.bubbleRef === activeBubble ? typeState.bubbleShown : 0;
+        drawSpeechBubble(activeBubble.x - camX, activeBubble.y - camY, activeBubble.text, activeBubble.speaker, 430, { revealChars });
       }
     }
   }
@@ -6016,13 +7168,15 @@
       const spd = getPlayerSpeed();
       const prevX = player.x;
       const prevY = player.y;
+      const stepX = vx * spd * dt;
+      const stepY = vy * spd * PERSP_Y_SCALE * dt;
       if (scene === "library") {
-        moveInLibrary(vx * spd * dt, vy * spd * dt);
+        moveInLibrary(stepX, stepY);
       } else if (scene === "forest") {
-        moveInForest(vx * spd * dt, vy * spd * dt);
+        moveInForest(stepX, stepY);
       }
 
-      const movedDist = Math.hypot(player.x - prevX, player.y - prevY);
+      const movedDist = Math.hypot(player.x - prevX, (player.y - prevY) / PERSP_Y_SCALE);
       if (movedDist > 0.2) {
         const pSpec = AVATAR_SPECS.player;
         const speedRatio = Math.max(0.7, Math.min(1.45, spd / player.baseSpeed));
@@ -6083,18 +7237,13 @@
         );
       }
 
-      // Stojący NPC w lesie zwracają się w 8 kierunkach w stronę zbliżającego się gracza
-      for (const npc of [forestState.hunter, forestState.wolf, forestState.kapturek]) {
-        if (!npc.active) continue;
-        const ndx = player.x - npc.x;
-        const ndy = player.y - npc.y;
-        if (Math.hypot(ndx, ndy) < 320) {
-          npc.dirRow = vectorToDirRow(ndx, ndy, npc.dirRow);
-        }
-      }
+      // Losowe przemieszczanie się NPC po ścieżkach lasu (zatrzymują się, gdy gracz podejdzie blisko)
+      updateForestWanderNpc(forestState.hunter, dt);
+      updateForestWanderNpc(forestState.wolf, dt);
+      updateForestWanderNpc(forestState.kapturek, dt);
     }
 
-    // Uciekające Zające Patrik na 3 organicznych polanach (z sałatą spowalniają i pozwalają podejść)
+    // Zające Patrik na 3 organicznych polanach (swobodnie kicają po polanie, a przy graczu uciekają / spowalniają na sałatę)
     if (scene === "forest" && forestState) {
       const hasBait = forestState.lettuceCount > 0;
       const fleeSpeed = hasBait ? 64 : 156;
@@ -6108,11 +7257,14 @@
         let moved = false;
 
         if (dist > (hasBait ? 52 : 1) && dist < fleeRadius) {
+          r.wanderX = null;
+          r.wanderY = null;
           const prevX = r.x;
           const prevY = r.y;
           const hopFactor = r.animFrame === 1 ? 1.35 : r.animFrame === 2 ? 1.15 : 0.72;
-          const mx = (dx / dist) * fleeSpeed * hopFactor * dt;
-          const my = (dy / dist) * fleeSpeed * hopFactor * dt;
+          const gFleeDist = Math.hypot(dx, dy / PERSP_Y_SCALE) || 1;
+          const mx = (dx / gFleeDist) * fleeSpeed * hopFactor * dt;
+          const my = (dy / gFleeDist) * fleeSpeed * hopFactor * dt;
           r.x += mx;
           r.y += my;
 
@@ -6128,10 +7280,48 @@
 
           const adx = r.x - prevX;
           const ady = r.y - prevY;
-          if (Math.hypot(adx, ady) > 0.25) {
+          if (Math.hypot(adx, ady / PERSP_Y_SCALE) > 0.25) {
             moved = true;
             if (Math.abs(adx) > 0.2) r.facing = adx >= 0 ? 1 : -1;
-            r.dirRow = vectorToDirRow(adx, ady, r.dirRow);
+            r.dirRow = vectorToDirRow(adx, ady / PERSP_Y_SCALE, r.dirRow);
+          }
+        } else if (dist >= fleeRadius) {
+          // Swobodne, losowe kicanie po własnej polanie, gdy gracz jest daleko
+          if (r.wanderPause > 0) {
+            r.wanderPause -= dt;
+          } else {
+            if (r.wanderX === null || r.wanderY === null) {
+              const ang = Math.random() * Math.PI * 2;
+              const rad = Math.sqrt(Math.random()) * 0.78;
+              r.wanderX = r.cx + Math.cos(ang) * r.rx * rad;
+              r.wanderY = r.cy + Math.sin(ang) * r.ry * rad;
+            }
+            const wdx = r.wanderX - r.x;
+            const wdy = r.wanderY - r.y;
+            const wgDist = Math.hypot(wdx, wdy / PERSP_Y_SCALE);
+            if (wgDist < 14) {
+              r.wanderX = null;
+              r.wanderY = null;
+              r.wanderPause = 1.3 + Math.random() * 2.2;
+            } else {
+              const prevX = r.x;
+              const prevY = r.y;
+              const t = Math.min(1, (58 * dt) / wgDist);
+              r.x += wdx * t;
+              r.y += wdy * t;
+              resolveForestCircle(r, 13);
+              const adx = r.x - prevX;
+              const ady = r.y - prevY;
+              if (Math.hypot(adx, ady / PERSP_Y_SCALE) > 0.2) {
+                moved = true;
+                if (Math.abs(adx) > 0.2) r.facing = adx >= 0 ? 1 : -1;
+                r.dirRow = vectorToDirRow(adx, ady / PERSP_Y_SCALE, r.dirRow);
+              } else {
+                r.wanderX = null;
+                r.wanderY = null;
+                r.wanderPause = 1.0;
+              }
+            }
           }
         }
 
@@ -6178,6 +7368,8 @@
   function loop(ts) {
     const dt = Math.min(0.05, (ts - lastTs) / 1000);
     lastTs = ts;
+    updateBgm(dt);
+    updateTypewriters(dt);
     update(dt);
     render();
     requestAnimationFrame(loop);
