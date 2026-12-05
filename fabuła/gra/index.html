@@ -15,11 +15,11 @@
 
     <!-- HUD -->
     <div id="hud" class="hidden">
-      <div class="hud-group">
+      <div class="hud-group hud-left-group">
         <div class="hud-box" id="hud-location">Biblioteka — Nawa Główna</div>
         <div class="hud-box hidden" id="hud-status"></div>
       </div>
-      <div class="hud-group">
+      <div class="hud-group hud-right-group">
         <div class="hud-box" id="hud-right">Księgi: 0 / 11</div>
         <div class="hud-box hidden" id="hud-orbs"></div>
       </div>
@@ -38,25 +38,58 @@
     <!-- Full-screen konwersacja / wybory fabularne -->
     <div id="fullscreen-modal" class="hidden">
       <div class="modal-backdrop"></div>
-      <div class="modal-card">
-        <div class="modal-header" id="modal-title">Rozmowa</div>
+      <div class="modal-card" id="modal-card" data-theme="default">
+        <span class="modal-corner tl" aria-hidden="true"></span>
+        <span class="modal-corner tr" aria-hidden="true"></span>
+        <span class="modal-corner bl" aria-hidden="true"></span>
+        <span class="modal-corner br" aria-hidden="true"></span>
+
+        <div class="modal-header-bar">
+          <span class="modal-header-ornament">◆</span>
+          <div class="modal-header" id="modal-title">Rozmowa</div>
+          <span class="modal-header-ornament">◆</span>
+        </div>
+
         <div class="modal-portraits hidden" id="modal-portraits">
-          <div class="portrait-slot">
-            <canvas id="portrait-left" width="140" height="160"></canvas>
+          <div class="stage-arch" aria-hidden="true"></div>
+          <div class="stage-floor" aria-hidden="true"></div>
+          <div class="portrait-slot portrait-left-slot" id="portrait-left-slot">
+            <div class="portrait-aura" aria-hidden="true"></div>
+            <div class="portrait-figure">
+              <canvas id="portrait-left" width="160" height="190"></canvas>
+            </div>
+            <div class="portrait-shadow" aria-hidden="true"></div>
             <div class="portrait-label" id="portrait-left-name">Ty</div>
           </div>
-          <div class="portrait-slot">
-            <img id="portrait-right-img" alt="" class="hidden" />
-            <canvas id="portrait-right-canvas" width="140" height="160" class="hidden"></canvas>
+          <div class="portrait-slot portrait-right-slot active-speaker" id="portrait-right-slot">
+            <div class="portrait-aura" aria-hidden="true"></div>
+            <div class="portrait-figure">
+              <img id="portrait-right-img" alt="" class="hidden" />
+              <canvas id="portrait-right-canvas" width="160" height="190" class="hidden"></canvas>
+            </div>
+            <div class="portrait-shadow" aria-hidden="true"></div>
             <div class="portrait-label" id="portrait-right-name"></div>
           </div>
         </div>
+
         <div class="modal-orb-wrap hidden" id="modal-orb-wrap">
-          <div class="orb-display" id="modal-orb"></div>
+          <div class="orb-halo" id="modal-orb-halo">
+            <div class="orb-display" id="modal-orb"></div>
+          </div>
           <div class="orb-caption" id="modal-orb-caption"></div>
         </div>
+
         <div class="modal-body" id="modal-body"></div>
-        <div class="modal-choices" id="modal-choices"></div>
+
+        <div class="modal-choices-wrap">
+          <div class="modal-choices-label" id="modal-choices-label">Wybierz odpowiedź</div>
+          <div class="modal-choices" id="modal-choices"></div>
+        </div>
+
+        <div class="modal-footer" id="modal-footer">
+          <span><kbd>1</kbd>–<kbd>9</kbd> / <kbd>↑</kbd><kbd>↓</kbd> + <kbd>Enter</kbd>: wybór</span>
+          <span id="modal-esc-hint"><kbd>Esc</kbd>: zamknij</span>
+        </div>
       </div>
     </div>
   </div>

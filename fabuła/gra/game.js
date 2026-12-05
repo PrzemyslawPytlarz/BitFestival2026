@@ -10,8 +10,9 @@
   const LIB_W = 2880;
   const LIB_H = 1280;
 
-  // Las Czerwonego Kapturka: 35x22 kafelków po 128px = 4480x2816 (ponad 3.4x większy od Biblioteki)
-  const TILE = 128;
+  // Las Czerwonego Kapturka: rozległy naturalny las 4480x2816 (ponad 3.4x większy od Biblioteki)
+  const FOREST_W = 4480;
+  const FOREST_H = 2816;
 
   // Elementy UI
   const hudEl = document.getElementById("hud");
@@ -22,9 +23,11 @@
   const controlsHintEl = document.getElementById("controls-hint");
   const prologueHintEl = document.getElementById("prologue-hint");
   const modalEl = document.getElementById("fullscreen-modal");
+  const modalCardEl = document.getElementById("modal-card");
   const modalTitleEl = document.getElementById("modal-title");
   const modalPortraitsEl = document.getElementById("modal-portraits");
   const portraitLeftCanvas = document.getElementById("portrait-left");
+  const portraitRightSlotEl = document.getElementById("portrait-right-slot");
   const portraitRightImg = document.getElementById("portrait-right-img");
   const portraitRightCanvas = document.getElementById("portrait-right-canvas");
   const portraitRightNameEl = document.getElementById("portrait-right-name");
@@ -32,7 +35,9 @@
   const modalOrbEl = document.getElementById("modal-orb");
   const modalOrbCaptionEl = document.getElementById("modal-orb-caption");
   const modalBodyEl = document.getElementById("modal-body");
+  const modalChoicesLabelEl = document.getElementById("modal-choices-label");
   const modalChoicesEl = document.getElementById("modal-choices");
+  const modalEscHintEl = document.getElementById("modal-esc-hint");
 
   // ============================================================================
   // ŁADOWANIE GRAFIK POSTACI (przezroczyste PNG z folderu assets/)
@@ -68,6 +73,9 @@
   // ============================================================================
   let scene = "prologue"; // "prologue" | "library" | "forest"
   let modalOpen = false;
+  let modalDismissable = true;
+  let modalChoiceHandlers = [];
+  let modalSelectedIdx = 0;
   let activeBubble = null; // { x, y, text, speaker }
 
   const globalState = {
@@ -99,7 +107,36 @@
 
     if (modalOpen) {
       if (k === "escape") {
-        closeModal();
+        e.preventDefault();
+        if (modalDismissable) closeModal();
+        return;
+      }
+      if (k === "arrowup" || k === "w") {
+        e.preventDefault();
+        if (modalChoiceHandlers.length > 0) {
+          setModalSelectedIdx((modalSelectedIdx - 1 + modalChoiceHandlers.length) % modalChoiceHandlers.length);
+        }
+        return;
+      }
+      if (k === "arrowdown" || k === "s") {
+        e.preventDefault();
+        if (modalChoiceHandlers.length > 0) {
+          setModalSelectedIdx((modalSelectedIdx + 1) % modalChoiceHandlers.length);
+        }
+        return;
+      }
+      if (k === "enter" || k === " ") {
+        e.preventDefault();
+        const fn = modalChoiceHandlers[modalSelectedIdx];
+        if (fn) fn();
+        return;
+      }
+      if (k >= "1" && k <= "9") {
+        const idx = Number(k) - 1;
+        if (idx < modalChoiceHandlers.length) {
+          e.preventDefault();
+          modalChoiceHandlers[idx]();
+        }
       }
       return;
     }
@@ -115,85 +152,482 @@
     keys[e.key.toLowerCase()] = false;
   });
 
+  window.addEventListener("blur", () => {
+    for (const k of Object.keys(keys)) keys[k] = false;
+  });
+
   canvas.addEventListener("click", () => {
     if (scene === "prologue") advancePrologue();
   });
 
   // ============================================================================
-  // POMOCNICZE RYSOWANIE (statyczny pixel-art BEZ ANIMACJI, czcionka VT323)
+  // GENERATOR IKON PIXEL-ART DO EKWIPUNKU, STATUSÓW I PAMIĄTEK (16x16 @ 2x)
+  // ============================================================================
+  function createIconDataUrl(drawFn) {
+    const c = document.createElement("canvas");
+    c.width = 32;
+    c.height = 32;
+    const g = c.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    const px = (x, y, w, h, color) => {
+      g.fillStyle = color;
+      g.fillRect(x * 2, y * 2, w * 2, h * 2);
+    };
+    drawFn(px);
+    try {
+      return typeof c.toDataURL === "function" ? c.toDataURL("image/png") : "";
+    } catch {
+      return "";
+    }
+  }
+
+  function buildItemIcons() {
+    const O = "#090710";
+    return {
+      // Dzika sałata (warstwowe liście z obrysem i żyłkami)
+      lettuce: createIconDataUrl((px) => {
+        px(4, 3, 8, 1, O); px(2, 4, 12, 1, O); px(1, 5, 14, 6, O); px(2, 11, 12, 2, O); px(4, 13, 8, 1, O);
+        px(3, 5, 10, 6, "#276132");
+        px(2, 6, 12, 4, "#337d3d");
+        px(4, 4, 8, 8, "#47a148");
+        px(5, 5, 6, 6, "#65c259");
+        px(6, 6, 4, 4, "#92e07b");
+        px(7, 7, 2, 2, "#c6f5ad");
+        // Żyłki liści
+        px(4, 9, 2, 1, "#276132");
+        px(10, 9, 2, 1, "#276132");
+        px(7, 11, 2, 2, "#d8e8c8");
+      }),
+
+      // Strzelba Myśliwego (drewniana kolba, stalowa lufa, mosiężne okucia)
+      rifle: createIconDataUrl((px) => {
+        // Obrys po skosie od lewego dołu do prawej góry
+        for (let i = 0; i < 12; i++) {
+          const x = 1 + i;
+          const y = 12 - Math.floor(i * 0.85);
+          px(x, y - 1, 3, 4, O);
+        }
+        // Kolba z ciemnego orzecha
+        px(1, 11, 4, 3, "#4f2d1d");
+        px(2, 10, 4, 3, "#6e4029");
+        px(4, 9, 3, 2, "#875135");
+        // Zamek i spust
+        px(6, 8, 3, 2, "#737a87");
+        px(7, 10, 2, 1, "#4c515c");
+        // Stalowa lufa dwururki
+        px(8, 6, 2, 2, "#8e96a6");
+        px(10, 4, 2, 2, "#a7b0c2");
+        px(12, 2, 3, 2, "#cfd7e6");
+        // Mosiężna obejma i muszka
+        px(8, 7, 1, 2, "#d4b06a");
+        px(13, 2, 1, 1, "#f0cf84");
+      }),
+
+      // Wiklinowy koszyk Czerwonego Kapturka z czerwoną chustą
+      basket: createIconDataUrl((px) => {
+        // Uchwyt
+        px(4, 2, 8, 1, O); px(3, 3, 2, 4, O); px(11, 3, 2, 4, O);
+        px(5, 3, 6, 1, "#8f643c"); px(4, 4, 1, 3, "#8f643c"); px(11, 4, 1, 3, "#8f643c");
+        px(5, 2, 6, 1, "#b88754");
+        // Korpus kosza
+        px(1, 6, 14, 8, O); px(2, 14, 12, 1, O);
+        // Czerwona chusta i chlebek pod spodem
+        px(3, 6, 10, 2, "#ba3244");
+        px(4, 5, 3, 2, "#e0a965");
+        px(8, 6, 4, 2, "#d94a5c");
+        // Plecionka wiklinowa
+        px(2, 8, 12, 5, "#875d38");
+        px(3, 8, 10, 5, "#a67547");
+        px(3, 9, 2, 1, "#6b4728"); px(7, 9, 2, 1, "#6b4728"); px(11, 9, 2, 1, "#6b4728");
+        px(5, 11, 2, 1, "#6b4728"); px(9, 11, 2, 1, "#6b4728");
+        px(2, 8, 12, 1, "#c7945e");
+        // Zwisa róg czerwonej serwetki
+        px(6, 8, 3, 2, "#cf3a4e");
+        px(7, 10, 2, 1, "#a12637");
+      }),
+
+      // Księga baśni (do licznika w Bibliotece)
+      book: createIconDataUrl((px) => {
+        px(2, 1, 12, 14, O);
+        px(3, 2, 10, 12, "#8f2c3c");
+        px(3, 2, 2, 12, "#5e1a26");
+        px(5, 3, 7, 10, "#ab384a");
+        px(11, 2, 2, 12, "#e8dcc4");
+        px(12, 3, 1, 10, "#c7b89d");
+        // Złote okucia i symbol
+        px(5, 3, 2, 2, "#e6c173"); px(9, 3, 2, 2, "#e6c173");
+        px(5, 11, 2, 2, "#e6c173"); px(9, 11, 2, 2, "#e6c173");
+        px(7, 6, 2, 4, "#f5d78c"); px(6, 7, 4, 2, "#f5d78c");
+      }),
+
+      // Futerko Patrika (Pamiątka)
+      fur: createIconDataUrl((px) => {
+        px(3, 3, 10, 10, O); px(2, 5, 12, 6, O);
+        px(3, 5, 10, 7, "#80828c");
+        px(4, 4, 8, 7, "#a7aab5");
+        px(5, 5, 6, 4, "#cfd2db");
+        px(6, 5, 3, 2, "#ebeef5");
+        // Rzemyk przewiązany u góry
+        px(5, 10, 6, 2, "#78492e");
+        px(7, 11, 2, 2, "#9e6340");
+      }),
+
+      // Kieł Wilka (Pamiątka)
+      fang: createIconDataUrl((px) => {
+        px(4, 2, 6, 3, O); px(5, 5, 6, 4, O); px(7, 9, 5, 4, O); px(9, 12, 3, 3, O);
+        px(5, 3, 4, 2, "#c9bfa9");
+        px(6, 5, 4, 3, "#e8e0cf");
+        px(7, 8, 4, 3, "#f5f0e6");
+        px(9, 11, 2, 3, "#ffffff");
+        // Czerwona oprawa przy nasadzie
+        px(4, 2, 5, 2, "#8c2c3a");
+        px(5, 2, 3, 1, "#c44556");
+      }),
+
+      // Czerwona Wstążka (Pamiątka)
+      ribbon: createIconDataUrl((px) => {
+        px(2, 4, 5, 5, O); px(9, 4, 5, 5, O); px(6, 5, 4, 4, O);
+        px(4, 9, 3, 5, O); px(9, 9, 3, 5, O);
+        px(3, 5, 3, 3, "#b82c3e"); px(10, 5, 3, 3, "#b82c3e");
+        px(4, 6, 2, 1, "#e85d6f"); px(10, 6, 2, 1, "#e85d6f");
+        px(7, 6, 2, 2, "#f07a88");
+        px(5, 9, 1, 4, "#a32233"); px(10, 9, 1, 4, "#a32233");
+      }),
+
+      // Nabój Myśliwego (Pamiątka)
+      bullet: createIconDataUrl((px) => {
+        px(5, 2, 6, 12, O);
+        px(6, 3, 4, 7, "#b53342");
+        px(7, 3, 2, 7, "#de5263");
+        px(6, 10, 4, 3, "#c49c4b");
+        px(7, 10, 2, 3, "#f0cf7d");
+        px(5, 12, 6, 2, "#9c7934");
+      }),
+
+      // Złamane Okulary Babci (Pamiątka)
+      glasses: createIconDataUrl((px) => {
+        px(1, 5, 6, 6, O); px(9, 5, 6, 6, O); px(6, 7, 4, 2, O);
+        px(2, 6, 4, 4, "#c9a55b"); px(10, 6, 4, 4, "#c9a55b");
+        px(3, 7, 2, 2, "#a3d1f0"); px(11, 7, 2, 2, "#7da3bd");
+        // Pęknięcie na prawym szkle
+        px(11, 7, 1, 1, "#2b2436"); px(12, 8, 1, 1, "#2b2436");
+        px(7, 7, 2, 1, "#e3c278");
+      }),
+
+      // Znasz plan Myśliwego (zakrwawiony klucz)
+      hunterPlan: createIconDataUrl((px) => {
+        px(2, 5, 5, 6, O); px(6, 7, 8, 3, O); px(10, 9, 4, 3, O);
+        px(3, 6, 3, 4, "#c7a35a"); px(4, 7, 1, 2, "#171222");
+        px(6, 8, 7, 1, "#d9b76c");
+        px(10, 9, 1, 2, "#c7a35a"); px(12, 9, 1, 2, "#c7a35a");
+        px(11, 8, 2, 2, "#c93446");
+      }),
+
+      // Efekt Kulawy (pęknięty but)
+      crippled: createIconDataUrl((px) => {
+        px(4, 2, 6, 8, O); px(3, 9, 10, 5, O);
+        px(5, 3, 4, 7, "#593b33"); px(4, 10, 8, 3, "#704b40");
+        px(6, 5, 2, 2, "#d93b4d"); px(7, 7, 2, 2, "#ff7888");
+      }),
+
+      // Bonus prędkości (skrzydlaty but / wiatr)
+      speed: createIconDataUrl((px) => {
+        px(2, 5, 11, 2, "#7bd8f5");
+        px(4, 8, 10, 2, "#b5ecff");
+        px(1, 11, 9, 2, "#5cb4d9");
+      }),
+
+      // Kule zakończeń (Złota, Karmazynowa, Błękitna)
+      orbGold: createIconDataUrl((px) => {
+        px(4, 2, 8, 12, O); px(2, 4, 12, 8, O);
+        px(4, 3, 8, 10, "#9e7322"); px(3, 4, 10, 8, "#cfa03a");
+        px(4, 4, 7, 7, "#f0c756"); px(5, 5, 4, 4, "#ffe799");
+        px(5, 5, 2, 2, "#ffffff");
+      }),
+      orbCrimson: createIconDataUrl((px) => {
+        px(4, 2, 8, 12, O); px(2, 4, 12, 8, O);
+        px(4, 3, 8, 10, "#6e1724"); px(3, 4, 10, 8, "#ab2638");
+        px(4, 4, 7, 7, "#e04156"); px(5, 5, 4, 4, "#ff8797");
+        px(5, 5, 2, 2, "#ffffff");
+      }),
+      orbBlue: createIconDataUrl((px) => {
+        px(4, 2, 8, 12, O); px(2, 4, 12, 8, O);
+        px(4, 3, 8, 10, "#1c5473"); px(3, 4, 10, 8, "#2e84ad");
+        px(4, 4, 7, 7, "#52bae8"); px(5, 5, 4, 4, "#a6e4ff");
+        px(5, 5, 2, 2, "#ffffff");
+      })
+    };
+  }
+
+  const itemIcons = buildItemIcons();
+
+  function getSouvenirIcon(name = "") {
+    const n = name.toLowerCase();
+    if (n.includes("futer")) return itemIcons.fur;
+    if (n.includes("kieł") || n.includes("kiel")) return itemIcons.fang;
+    if (n.includes("wstąż") || n.includes("wstaz")) return itemIcons.ribbon;
+    if (n.includes("nabój") || n.includes("naboj")) return itemIcons.bullet;
+    if (n.includes("okular")) return itemIcons.glasses;
+    return itemIcons.book;
+  }
+
+  // ============================================================================
+  // POMOCNICZE RYSOWANIE (wysokoszczegółowy pixel-art z obrysem, czcionka VT323)
   // ============================================================================
   function rect(x, y, w, h, color) {
     ctx.fillStyle = color;
     ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
   }
 
-  // Statyczny pixel-art gracza (skala ~44x72 px na mapie, bez animacji)
-  function drawPlayerStatic(targetCtx, cx, footY, scale = 1, facing = 1) {
-    targetCtx.save();
-    targetCtx.translate(Math.round(cx), Math.round(footY));
-    targetCtx.scale(facing * scale, scale);
+  // Miękka, okrągła pikselowa poświata (zamiast kwadratowych prostokątów wokół świec i okien)
+  function drawPixelHalo(targetCtx, cx, cy, radius, color) {
+    targetCtx.fillStyle = color;
+    const step = 4;
+    for (let dy = -radius; dy <= radius; dy += step) {
+      const span = Math.sqrt(Math.max(0, radius * radius - dy * dy));
+      const w = Math.floor((span * 2) / step) * step;
+      if (w > 0) {
+        targetCtx.fillRect(Math.round(cx - w / 2), Math.round(cy + dy), w, step);
+      }
+    }
+  }
 
-    const p = (x, y, w, h, c) => {
-      targetCtx.fillStyle = c;
-      targetCtx.fillRect(x, y, w, h);
+  // Buduje szczegółowy sprite pixel-art na siatce (w x h) z automatycznym ostrym obrysem
+  function buildPixelGridSprite(w, h, drawFn, outlineColor = "#0a0812", pixelScale = 2) {
+    const grid = new Array(w * h).fill(null);
+    const setPx = (x, y, c) => {
+      const ix = Math.round(x);
+      const iy = Math.round(y);
+      if (ix >= 0 && ix < w && iy >= 0 && iy < h) grid[iy * w + ix] = c;
+    };
+    const fillR = (x, y, rw, rh, c) => {
+      const x0 = Math.max(0, Math.round(x));
+      const y0 = Math.max(0, Math.round(y));
+      const x1 = Math.min(w, Math.round(x + rw));
+      const y1 = Math.min(h, Math.round(y + rh));
+      for (let py = y0; py < y1; py++) {
+        for (let px = x0; px < x1; px++) grid[py * w + px] = c;
+      }
+    };
+    const ditherR = (x, y, rw, rh, c1, c2) => {
+      const x0 = Math.max(0, Math.round(x));
+      const y0 = Math.max(0, Math.round(y));
+      const x1 = Math.min(w, Math.round(x + rw));
+      const y1 = Math.min(h, Math.round(y + rh));
+      for (let py = y0; py < y1; py++) {
+        for (let px = x0; px < x1; px++) {
+          if ((px + py) % 2 === 0 && c1) grid[py * w + px] = c1;
+          else if ((px + py) % 2 === 1 && c2) grid[py * w + px] = c2;
+        }
+      }
     };
 
-    // Cień
-    p(-16, -4, 32, 8, "rgba(0,0,0,0.45)");
-    // Buty i nogi
-    p(-11, -16, 8, 16, "#161321");
-    p(3, -16, 8, 16, "#161321");
-    p(-12, -5, 10, 5, "#2b2028");
-    p(2, -5, 10, 5, "#2b2028");
-    // Płaszcz
-    p(-18, -48, 36, 34, "#1e1a2e");
-    p(-15, -46, 30, 30, "#2f2947");
-    p(-6, -44, 12, 28, "#40385e");
-    // Czerwony szal
-    p(-15, -50, 30, 7, "#9e3748");
-    p(-17, -45, 7, 13, "#7d2938");
-    // Głowa
-    p(-12, -68, 24, 20, "#e6dcd0");
-    // Włosy / kaptur
-    p(-14, -72, 28, 9, "#191524");
-    p(-14, -66, 5, 12, "#191524");
-    p(9, -66, 5, 8, "#191524");
-    // Oczy
-    p(0, -61, 3, 5, "#171321");
-    p(7, -61, 3, 5, "#171321");
+    drawFn({ setPx, fillR, ditherR, w, h });
 
+    const out = document.createElement("canvas");
+    out.width = w * pixelScale;
+    out.height = h * pixelScale;
+    const g = out.getContext("2d");
+    g.imageSmoothingEnabled = false;
+
+    if (outlineColor) {
+      g.fillStyle = outlineColor;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          if (grid[y * w + x]) continue;
+          if (
+            (x > 0 && grid[y * w + x - 1]) ||
+            (x + 1 < w && grid[y * w + x + 1]) ||
+            (y > 0 && grid[(y - 1) * w + x]) ||
+            (y + 1 < h && grid[(y + 1) * w + x])
+          ) {
+            g.fillRect(x * pixelScale, y * pixelScale, pixelScale, pixelScale);
+          }
+        }
+      }
+    }
+
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const c = grid[y * w + x];
+        if (c) {
+          g.fillStyle = c;
+          g.fillRect(x * pixelScale, y * pixelScale, pixelScale, pixelScale);
+        }
+      }
+    }
+    return out;
+  }
+
+  // Szczegółowy statyczny pixel-art gracza (siatka 28x42 @ 2x = 56x84 px z obrysem i fałdami płaszcza)
+  const playerSpriteCanvas = buildPixelGridSprite(28, 42, ({ setPx, fillR, ditherR }) => {
+    // Buty podróżne z mankietami i podeszwą
+    fillR(8, 32, 4, 7, "#1b1626");
+    fillR(16, 32, 4, 7, "#1b1626");
+    fillR(9, 32, 2, 6, "#2c243b");
+    fillR(17, 32, 2, 6, "#2c243b");
+    fillR(7, 37, 5, 3, "#3b2722");
+    fillR(16, 37, 6, 3, "#3b2722");
+    fillR(8, 37, 3, 2, "#543830");
+    fillR(17, 37, 4, 2, "#543830");
+    fillR(7, 39, 5, 1, "#1c1314");
+    fillR(16, 39, 6, 1, "#1c1314");
+
+    // Dół rozciętego, lekko postrzępionego płaszcza wędrowca
+    fillR(6, 26, 16, 8, "#1b172b");
+    fillR(7, 25, 14, 8, "#292340");
+    fillR(10, 26, 8, 7, "#383057");
+    // Fałdy i cienie płaszcza
+    fillR(8, 28, 1, 6, "#161224");
+    fillR(13, 27, 2, 7, "#1e1930");
+    fillR(19, 28, 1, 6, "#161224");
+    ditherR(7, 32, 14, 2, "#292340", "#1b172b");
+    setPx(6, 34, "#1b172b"); setPx(9, 34, "#292340"); setPx(18, 34, "#292340"); setPx(21, 34, "#1b172b");
+
+    // Korpus płaszcza i peleryna na ramionach
+    fillR(5, 16, 18, 11, "#1d182e");
+    fillR(6, 15, 16, 11, "#2f284a");
+    fillR(9, 16, 10, 10, "#413863");
+    fillR(11, 17, 6, 8, "#51477a");
+    // Ramiona i rękawy
+    fillR(4, 17, 3, 10, "#241e38");
+    fillR(21, 17, 3, 10, "#241e38");
+    fillR(5, 18, 2, 8, "#352d52");
+    fillR(21, 18, 2, 8, "#352d52");
+    // Rękawiczki
+    fillR(4, 26, 3, 3, "#3d2a26");
+    fillR(21, 26, 3, 3, "#3d2a26");
+    setPx(5, 26, "#573d36"); setPx(22, 26, "#573d36");
+
+    // Skórzany pas z mosiężną klamrą
+    fillR(6, 25, 16, 2, "#3d251e");
+    fillR(7, 25, 14, 1, "#57362b");
+    fillR(12, 24, 4, 3, "#c49b4d");
+    fillR(13, 25, 2, 1, "#f2d283");
+
+    // Czerwony szal (fałdy + zwisający ogon z frędzlami)
+    fillR(6, 13, 16, 4, "#7a1f30");
+    fillR(7, 13, 14, 3, "#a82f44");
+    fillR(9, 13, 10, 2, "#cc4358");
+    fillR(8, 15, 12, 1, "#631826");
+    // Ogon szala po lewej stronie
+    fillR(6, 16, 4, 8, "#872335");
+    fillR(7, 16, 2, 7, "#b8354b");
+    fillR(6, 23, 4, 2, "#631826");
+    setPx(6, 25, "#a82f44"); setPx(8, 25, "#a82f44"); setPx(9, 24, "#cc4358");
+
+    // Twarz i szyja (cieniowanie kości policzkowych)
+    fillR(9, 5, 11, 9, "#e8dcd0");
+    fillR(9, 12, 11, 2, "#cfbfb0");
+    fillR(9, 6, 2, 7, "#d6c6b8");
+    setPx(19, 11, "#cfbfb0"); setPx(10, 13, "#baa89a");
+
+    // Oczy z głębią i jasnym błyskiem + brwi
+    fillR(12, 8, 2, 1, "#2b2238");
+    fillR(17, 8, 2, 1, "#2b2238");
+    fillR(12, 9, 2, 3, "#141021");
+    fillR(17, 9, 2, 3, "#141021");
+    setPx(12, 9, "#6d6087");
+    setPx(17, 9, "#6d6087");
+
+    // Włosy i gotycki kaptur opadający na skronie
+    fillR(7, 2, 14, 4, "#171324");
+    fillR(8, 3, 12, 3, "#26203b");
+    fillR(10, 3, 8, 2, "#383057");
+    fillR(7, 5, 3, 8, "#171324");
+    fillR(8, 5, 2, 6, "#26203b");
+    fillR(19, 5, 2, 6, "#171324");
+    // Kosmyki grzywki
+    setPx(10, 6, "#1d182e"); setPx(11, 6, "#26203b"); setPx(14, 6, "#1d182e"); setPx(18, 6, "#1d182e");
+  });
+
+  function drawPlayerStatic(targetCtx, cx, footY, scale = 1, facing = 1) {
+    targetCtx.save();
+    targetCtx.imageSmoothingEnabled = false;
+    targetCtx.translate(Math.round(cx), Math.round(footY));
+    targetCtx.scale(facing * scale, scale);
+    // Miękki pikselowy cień u stóp
+    targetCtx.fillStyle = "rgba(0,0,0,0.44)";
+    targetCtx.fillRect(-18, -5, 36, 8);
+    targetCtx.fillStyle = "rgba(0,0,0,0.24)";
+    targetCtx.fillRect(-22, -3, 44, 5);
+    targetCtx.drawImage(playerSpriteCanvas, -28, -81, 56, 84);
     targetCtx.restore();
   }
 
-  // Statyczny pixel-art Babci (skala ~46x72 px, bez animacji)
+  // Szczegółowy statyczny pixel-art Babci (siatka 28x42 @ 2x = 56x84 px)
+  const grandmaSpriteCanvas = buildPixelGridSprite(28, 42, ({ setPx, fillR, ditherR }) => {
+    // Buciki
+    fillR(9, 37, 4, 3, "#261b24");
+    fillR(15, 37, 4, 3, "#261b24");
+    setPx(10, 38, "#c49b4d"); setPx(16, 38, "#c49b4d");
+
+    // Plisowana suknia
+    fillR(5, 19, 18, 19, "#31243d");
+    fillR(6, 18, 16, 19, "#443454");
+    fillR(8, 19, 12, 18, "#564369");
+    // Pionowe fałdy sukni i koronkowy dół
+    fillR(7, 22, 1, 15, "#281d33");
+    fillR(20, 22, 1, 15, "#281d33");
+    ditherR(6, 36, 16, 2, "#cfc5b6", "#443454");
+
+    // Biały lniany fartuch z kieszonką i wiązaniem
+    fillR(9, 22, 10, 14, "#bfb5a6");
+    fillR(10, 22, 8, 13, "#dfd6c7");
+    fillR(11, 23, 6, 11, "#ede5d8");
+    fillR(9, 21, 10, 2, "#cfc5b6");
+    // Kieszonka i fałdki
+    fillR(12, 28, 4, 4, "#cfc5b6");
+    fillR(12, 28, 4, 1, "#a69b8c");
+
+    // Dziergana chusta na ramionach z frędzlami i złotą broszką
+    fillR(5, 14, 18, 8, "#633547");
+    fillR(6, 14, 16, 7, "#82495f");
+    ditherR(7, 15, 14, 5, "#995a72", "#754155");
+    // Złożone dłonie z przodu
+    fillR(11, 20, 6, 3, "#e3d1be");
+    fillR(12, 21, 4, 1, "#c7b19d");
+    // Broszka pod szyją
+    fillR(13, 15, 2, 2, "#e8c06b");
+    setPx(13, 15, "#fff0bd");
+
+    // Twarz z ciepłym cieniowaniem
+    fillR(9, 6, 10, 9, "#e6d4c3");
+    fillR(9, 13, 10, 2, "#cbb4a0");
+    fillR(10, 12, 2, 1, "#d9a5a0"); // delikatny rumieniec
+    fillR(16, 12, 2, 1, "#d9a5a0");
+    fillR(12, 13, 4, 1, "#a67e72"); // łagodny uśmiech
+
+    // Siwy kok i pasma włosów ze złotą spinką
+    fillR(10, 1, 8, 4, "#9d97a6");
+    fillR(11, 1, 6, 3, "#c4bfc9");
+    fillR(12, 2, 4, 1, "#e3dfe8");
+    setPx(17, 2, "#d9b368"); setPx(18, 1, "#f2d283");
+    fillR(7, 4, 14, 4, "#b2acb8");
+    fillR(8, 4, 12, 3, "#d2cdd9");
+    fillR(7, 7, 2, 5, "#a6a0ad");
+    fillR(19, 7, 2, 5, "#a6a0ad");
+
+    // Okrągłe mosiężne okulary z błyskiem w szkłach
+    fillR(9, 9, 4, 3, "#473b4f");
+    fillR(15, 9, 4, 3, "#473b4f");
+    fillR(13, 10, 2, 1, "#c7a35a");
+    fillR(10, 10, 2, 2, "#a3cbe6");
+    fillR(16, 10, 2, 2, "#a3cbe6");
+    setPx(10, 10, "#e6f5ff");
+    setPx(16, 10, "#e6f5ff");
+  });
+
   function drawGrandmaStatic(targetCtx, cx, footY, scale = 1) {
     targetCtx.save();
+    targetCtx.imageSmoothingEnabled = false;
     targetCtx.translate(Math.round(cx), Math.round(footY));
     targetCtx.scale(scale, scale);
-
-    const p = (x, y, w, h, c) => {
-      targetCtx.fillStyle = c;
-      targetCtx.fillRect(x, y, w, h);
-    };
-
-    p(-16, -4, 32, 8, "rgba(0,0,0,0.45)");
-    // Suknia
-    p(-18, -44, 36, 42, "#3a2e45");
-    p(-14, -42, 28, 38, "#4d3d5c");
-    // Fartuch
-    p(-10, -34, 20, 30, "#cfc5b6");
-    // Chusta na ramionach
-    p(-16, -48, 32, 10, "#75485a");
-    // Głowa i siwy kok
-    p(-11, -66, 22, 18, "#e3d4c3");
-    p(-13, -72, 26, 9, "#c9c4cc");
-    p(-7, -76, 14, 6, "#b0aab5");
-    // Okulary
-    p(-8, -60, 6, 5, "#262033");
-    p(2, -60, 6, 5, "#262033");
-    p(-6, -59, 3, 3, "#a8c7e0");
-    p(4, -59, 3, 3, "#a8c7e0");
-
+    targetCtx.fillStyle = "rgba(0,0,0,0.44)";
+    targetCtx.fillRect(-18, -5, 36, 8);
+    targetCtx.fillStyle = "rgba(0,0,0,0.24)";
+    targetCtx.fillRect(-22, -3, 44, 5);
+    targetCtx.drawImage(grandmaSpriteCanvas, -28, -81, 56, 84);
     targetCtx.restore();
   }
 
@@ -216,74 +650,246 @@
     return lines;
   }
 
-  function drawSpeechBubble(anchorX, anchorY, text, speaker = "", maxW = 420) {
+  function getSpeakerAccent(speaker = "") {
+    const s = speaker.toLowerCase();
+    if (s.includes("głup")) return { border: "#d9b368", name: "#f5d387", bg: "#1a1429" };
+    if (s.includes("myśliw")) return { border: "#c79054", name: "#ebb475", bg: "#171c19" };
+    if (s.includes("wilk")) return { border: "#d47d50", name: "#f2a072", bg: "#1b161f" };
+    if (s.includes("kapturek")) return { border: "#d45566", name: "#f58997", bg: "#21141d" };
+    if (s.includes("babci")) return { border: "#e0b563", name: "#f7d48b", bg: "#1f1824" };
+    if (s.includes("patrik") || s.includes("zając")) return { border: "#8ca894", name: "#c2dfc9", bg: "#151f1b" };
+    if (s === "ty") return { border: "#8e9ed6", name: "#c4d0fa", bg: "#15172b" };
+    if (s.includes("ekwipunek")) return { border: "#6cb874", name: "#a5e8ac", bg: "#132117" };
+    return { border: "#917cb5", name: "#e6c98a", bg: "#171324" };
+  }
+
+  function drawSpeechBubble(anchorX, anchorY, text, speaker = "", maxW = 430, opts = {}) {
     ctx.font = '24px "VT323", monospace';
-    const lines = wrapText(text, maxW - 28);
-    const lineH = 25;
-    const headerH = speaker ? 24 : 0;
-    const boxW = Math.min(
-      maxW,
-      Math.max(
-        160,
-        ...lines.map((l) => ctx.measureText(l).width + 30),
-        speaker ? ctx.measureText(speaker).width + 30 : 0
-      )
-    );
-    const boxH = headerH + lines.length * lineH + 22;
+    const accent = getSpeakerAccent(speaker);
+    const lines = wrapText(text, maxW - 34);
+    const lineH = 26;
+    const progressText = opts.progress || "";
+    const progressH = progressText ? 18 : 0;
+
+    let textMaxW = 0;
+    for (const l of lines) {
+      textMaxW = Math.max(textMaxW, ctx.measureText(l).width);
+    }
+    const speakerTagW = speaker ? Math.ceil(ctx.measureText(speaker).width) + 24 : 0;
+    const boxW = Math.min(maxW, Math.max(180, Math.ceil(textMaxW) + 36, speakerTagW + 28));
+    const boxH = lines.length * lineH + 26 + progressH;
 
     let bx = Math.round(anchorX - boxW / 2);
-    let by = Math.round(anchorY - boxH - 16);
+    let by = Math.round(anchorY - boxH - 18);
 
-    bx = Math.max(16, Math.min(VIEW_W - boxW - 16, bx));
-    by = Math.max(16, Math.min(VIEW_H - boxH - 28, by));
+    bx = Math.max(18, Math.min(VIEW_W - boxW - 18, bx));
+    by = Math.max(speaker ? 34 : 18, Math.min(VIEW_H - boxH - 30, by));
 
-    rect(bx - 3, by - 3, boxW + 6, boxH + 6, "#08070d");
-    rect(bx, by, boxW, boxH, "#171324");
-    ctx.strokeStyle = "#8a75a8";
+    // Pikselowy cień dymku
+    rect(bx + 5, by + 5, boxW, boxH, "rgba(0, 0, 0, 0.55)");
+
+    // Zewnętrzna ciemna obwódka + tło + ramka akcentowa
+    rect(bx - 3, by - 3, boxW + 6, boxH + 6, "#07050c");
+    rect(bx, by, boxW, boxH, accent.bg);
+    rect(bx + 2, by + 2, boxW - 4, 2, "rgba(255, 245, 224, 0.08)");
+    ctx.strokeStyle = accent.border;
     ctx.lineWidth = 2;
     ctx.strokeRect(bx + 1, by + 1, boxW - 2, boxH - 2);
 
-    const tailX = Math.max(bx + 20, Math.min(bx + boxW - 20, Math.round(anchorX)));
-    rect(tailX - 6, by + boxH, 12, 4, "#171324");
-    rect(tailX - 4, by + boxH + 4, 8, 4, "#171324");
-    rect(tailX - 2, by + boxH + 8, 4, 4, "#8a75a8");
+    // Drobne narożniki ozdobne
+    rect(bx + 4, by + 4, 3, 3, accent.border);
+    rect(bx + boxW - 7, by + 4, 3, 3, accent.border);
+    rect(bx + 4, by + boxH - 7, 3, 3, accent.border);
+    rect(bx + boxW - 7, by + boxH - 7, 3, 3, accent.border);
 
-    let ty = by + 25;
+    // Ostro zarysowany ogonek wskazujący rozmówcę
+    const tailX = Math.max(bx + 26, Math.min(bx + boxW - 26, Math.round(anchorX)));
+    rect(tailX - 9, by + boxH - 1, 18, 3, accent.bg);
+    rect(tailX - 8, by + boxH + 2, 16, 4, "#07050c");
+    rect(tailX - 6, by + boxH + 1, 12, 4, accent.border);
+    rect(tailX - 4, by + boxH, 8, 4, accent.bg);
+    rect(tailX - 4, by + boxH + 5, 8, 4, "#07050c");
+    rect(tailX - 2, by + boxH + 4, 4, 4, accent.border);
+
+    // Zakładka z imieniem rozmówcy na górnej krawędzi dymku
     if (speaker) {
-      ctx.fillStyle = "#f0c874";
-      ctx.fillText(speaker, bx + 14, ty);
-      ty += headerH;
+      const tabX = bx + 12;
+      const tabY = by - 18;
+      const tabW = speakerTagW;
+      const tabH = 24;
+      rect(tabX - 2, tabY - 2, tabW + 4, tabH + 4, "#07050c");
+      rect(tabX, tabY, tabW, tabH, "#110d1b");
+      ctx.strokeStyle = accent.border;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(tabX + 1, tabY + 1, tabW - 2, tabH - 2);
+      ctx.font = '21px "VT323", monospace';
+      ctx.fillStyle = accent.name;
+      ctx.fillText(speaker, tabX + 12, tabY + 18);
     }
-    ctx.fillStyle = "#f2ebde";
+
+    // Treść wypowiedzi
+    ctx.font = '24px "VT323", monospace';
+    ctx.fillStyle = "#f5eee0";
+    let ty = by + 30;
     for (const line of lines) {
-      ctx.fillText(line, bx + 14, ty);
+      ctx.fillText(line, bx + 18, ty);
       ty += lineH;
+    }
+
+    // Opcjonalny licznik kroku rozmowy (Prolog)
+    if (progressText) {
+      ctx.font = '19px "VT323", monospace';
+      ctx.fillStyle = accent.name;
+      const pw = ctx.measureText(progressText).width;
+      ctx.fillText(progressText, bx + boxW - pw - 14, by + boxH - 9);
     }
   }
 
   // ============================================================================
   // MODAL PEŁNOEKRANOWY (konwersacje fabularne, Biurko Poświęcenia, Kule)
   // ============================================================================
-  function openModal({ title, body, choices, rightPortrait = null, rightName = "", orb = null }) {
-    modalOpen = true;
-    activeBubble = null;
-    modalTitleEl.textContent = title;
-    modalBodyEl.textContent = body;
+  function setModalSelectedIdx(idx) {
+    const btns = modalChoicesEl.querySelectorAll(".choice-btn");
+    if (btns.length === 0) return;
+    modalSelectedIdx = Math.max(0, Math.min(btns.length - 1, idx));
+    btns.forEach((b, i) => {
+      b.classList.toggle("selected", i === modalSelectedIdx);
+    });
+  }
 
-    // Portrety dwupostaciowe
+  function inferModalTheme({ title = "", rightPortrait = null, rightName = "", orb = null, theme = null }) {
+    if (theme) return theme;
+    if (orb) {
+      if (orb.cls.includes("gold")) return "ending-gold";
+      if (orb.cls.includes("crimson")) return "ending-crimson";
+      if (orb.cls.includes("blue")) return "ending-blue";
+    }
+    const nameL = rightName.toLowerCase();
+    const titleL = title.toLowerCase();
+    if (rightPortrait === spritePaths.foolProlog || nameL.includes("głup")) return "fool";
+    if (rightPortrait === spritePaths.hunter || nameL.includes("myśliw")) return "hunter";
+    if (rightPortrait === spritePaths.wolf || nameL.includes("wilk")) return "wolf";
+    if (rightPortrait === spritePaths.kapturek || nameL.includes("kapturek")) return "kapturek";
+    if (rightPortrait === "grandma" || nameL.includes("babci")) return "grandma";
+    if (titleL.includes("biurko")) return "desk";
+    if (titleL.includes("księga")) return "book";
+    return "default";
+  }
+
+  function renderModalBodyBlocks(bodyText, speakerName) {
+    modalBodyEl.innerHTML = "";
+    const rawParts = bodyText
+      .split(/\n\s*\n/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+
+    // Łączenie wieloakapitowych cytatów zaczynających się od „ w jeden spójny dymek mowy
+    const mergedParts = [];
+    for (let i = 0; i < rawParts.length; i++) {
+      let part = rawParts[i];
+      if (part.startsWith("„") && !part.includes("”")) {
+        while (i + 1 < rawParts.length && !part.includes("”")) {
+          i++;
+          part += "\n\n" + rawParts[i];
+        }
+      }
+      mergedParts.push(part);
+    }
+
+    let sawFirstSpeech = false;
+    for (const part of mergedParts) {
+      // Plakietki efektów / kar / pamiątek na ekranie zakończenia
+      const tagMatch = part.match(/^\[(STAŁY EFEKT|STAŁA KARA|PAMIĄTKI)\]\s*(.*)$/s);
+      if (tagMatch) {
+        const label = tagMatch[1];
+        const desc = tagMatch[2];
+        const tagEl = document.createElement("div");
+        const cls =
+          label === "STAŁY EFEKT"
+            ? "tag-buff"
+            : label === "STAŁA KARA"
+            ? "tag-curse"
+            : "tag-souvenir";
+        tagEl.className = `dialogue-tag ${cls}`;
+        const badge = document.createElement("span");
+        badge.className = "dialogue-tag-badge";
+        badge.textContent = label;
+        const textSpan = document.createElement("span");
+        textSpan.textContent = desc;
+        tagEl.appendChild(badge);
+        tagEl.appendChild(textSpan);
+        modalBodyEl.appendChild(tagEl);
+        continue;
+      }
+
+      // Wypowiedź postaci w dymku dialogowym
+      if (part.startsWith("„")) {
+        const bubbleEl = document.createElement("div");
+        bubbleEl.className = "dialogue-speech-bubble" + (!sawFirstSpeech ? " first-speech" : "");
+        sawFirstSpeech = true;
+        if (speakerName) {
+          const tag = document.createElement("div");
+          tag.className = "dialogue-speaker-tag";
+          tag.textContent = speakerName;
+          bubbleEl.appendChild(tag);
+        }
+        const content = document.createElement("div");
+        content.textContent = part;
+        bubbleEl.appendChild(content);
+        modalBodyEl.appendChild(bubbleEl);
+        continue;
+      }
+
+      // Narracja / opis sceny
+      const narEl = document.createElement("div");
+      narEl.className = "dialogue-narration";
+      narEl.textContent = part;
+      modalBodyEl.appendChild(narEl);
+    }
+  }
+
+  function openModal({
+    title,
+    body,
+    choices,
+    rightPortrait = null,
+    rightName = "",
+    orb = null,
+    theme = null,
+    dismissable = true
+  }) {
+    modalOpen = true;
+    modalDismissable = dismissable;
+    activeBubble = null;
+    controlsHintEl.classList.add("hidden");
+
+    const resolvedTheme = inferModalTheme({ title, rightPortrait, rightName, orb, theme });
+    modalCardEl.dataset.theme = resolvedTheme;
+    modalCardEl.classList.toggle("has-portraits", Boolean(rightPortrait));
+    modalCardEl.classList.toggle("compact-modal", !rightPortrait);
+    modalTitleEl.textContent = title;
+    modalEscHintEl.classList.toggle("hidden", !dismissable);
+
+    // Portrety dwupostaciowe (Gracz po lewej, Rozmówca po prawej)
     if (rightPortrait) {
       modalPortraitsEl.classList.remove("hidden");
       const pCtx = portraitLeftCanvas.getContext("2d");
+      pCtx.imageSmoothingEnabled = false;
       pCtx.clearRect(0, 0, portraitLeftCanvas.width, portraitLeftCanvas.height);
-      drawPlayerStatic(pCtx, 70, 152, 1.9, 1);
+      drawPlayerStatic(pCtx, 80, 182, 2.25, 1);
 
       portraitRightNameEl.textContent = rightName;
+      // Myśliwy na oryginalnym sprite'cie patrzy w prawo — odwracamy go twarzą do gracza
+      const shouldFlipRight = rightPortrait === spritePaths.hunter;
+      portraitRightSlotEl.classList.toggle("flip-sprite", shouldFlipRight);
+
       if (rightPortrait === "grandma") {
         portraitRightImg.classList.add("hidden");
         portraitRightCanvas.classList.remove("hidden");
         const gCtx = portraitRightCanvas.getContext("2d");
+        gCtx.imageSmoothingEnabled = false;
         gCtx.clearRect(0, 0, portraitRightCanvas.width, portraitRightCanvas.height);
-        drawGrandmaStatic(gCtx, 70, 152, 1.9);
+        drawGrandmaStatic(gCtx, 80, 182, 2.25);
       } else {
         portraitRightCanvas.classList.add("hidden");
         portraitRightImg.classList.remove("hidden");
@@ -291,6 +897,7 @@
       }
     } else {
       modalPortraitsEl.classList.add("hidden");
+      portraitRightSlotEl.classList.remove("flip-sprite");
     }
 
     // Kula zakończenia
@@ -302,20 +909,61 @@
       modalOrbWrapEl.classList.add("hidden");
     }
 
+    // Treść rozmowy / narracji
+    renderModalBodyBlocks(body, rightName);
+
+    // Opcje wyboru z numeracją klawiszową [1]..[N]
+    modalChoicesLabelEl.textContent = choices.length > 1 ? "Twoja decyzja" : "Kontynuuj";
     modalChoicesEl.innerHTML = "";
-    for (const ch of choices) {
+    modalChoiceHandlers = choices.map((ch) => ch.onClick);
+    modalSelectedIdx = 0;
+
+    choices.forEach((ch, idx) => {
       const btn = document.createElement("button");
-      btn.className = "choice-btn" + (ch.style ? " " + ch.style : "");
-      btn.textContent = ch.label;
+      btn.type = "button";
+      btn.className = "choice-btn" + (ch.style ? " " + ch.style : "") + (idx === 0 ? " selected" : "");
+
+      const keyBadge = document.createElement("span");
+      keyBadge.className = "choice-key";
+      keyBadge.textContent = String(idx + 1);
+
+      const arrow = document.createElement("span");
+      arrow.className = "choice-arrow";
+      arrow.textContent = "▸";
+
+      btn.appendChild(keyBadge);
+      btn.appendChild(arrow);
+
+      if (ch.icon) {
+        const iconImg = document.createElement("img");
+        iconImg.className = "choice-icon";
+        iconImg.src = ch.icon;
+        iconImg.alt = "";
+        btn.appendChild(iconImg);
+      }
+
+      const labelSpan = document.createElement("span");
+      labelSpan.className = "choice-text";
+      labelSpan.textContent = ch.label;
+      btn.appendChild(labelSpan);
+
+      btn.addEventListener("mouseenter", () => setModalSelectedIdx(idx));
+      btn.addEventListener("focus", () => setModalSelectedIdx(idx));
       btn.addEventListener("click", ch.onClick);
       modalChoicesEl.appendChild(btn);
-    }
+    });
+
+    modalCardEl.scrollTop = 0;
     modalEl.classList.remove("hidden");
   }
 
   function closeModal() {
     modalOpen = false;
+    modalChoiceHandlers = [];
     modalEl.classList.add("hidden");
+    if (scene !== "prologue") {
+      controlsHintEl.classList.remove("hidden");
+    }
   }
 
   // ============================================================================
@@ -342,26 +990,358 @@
     }
   }
 
+  // Pre-renderowane tło prologu (wysokoszczegółowy gotycki próg Biblioteki 640x360 @ 2x)
+  function buildPrologueBackdrop() {
+    const pw = VIEW_W / 2;
+    const ph = VIEW_H / 2;
+    const c = document.createElement("canvas");
+    c.width = pw;
+    c.height = ph;
+    const g = c.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    const px = (x, y, w, h, col) => {
+      g.fillStyle = col;
+      g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    };
+
+    // Głęboka nocna pustka z subtelną poświatą za bramą
+    px(0, 0, pw, ph, "#08060f");
+    px(90, 20, pw - 180, ph - 60, "#0c0916");
+    px(160, 36, pw - 320, ph - 90, "#100c1e");
+    px(220, 56, pw - 440, 224, "#151026");
+
+    // Zarys dalekiej biblioteki za progiem (wysokie cienie półek i gotyckie okno w głębi)
+    px(250, 74, 140, 206, "#0d0a17");
+    for (let ry = 92; ry < 268; ry += 22) {
+      px(256, ry, 42, 2, "#1a142b");
+      px(342, ry, 42, 2, "#1a142b");
+    }
+    // Dalekie ostrołukowe okno księżycowe w osi bramy
+    px(302, 82, 36, 98, "#171d36");
+    px(306, 74, 28, 12, "#171d36");
+    px(312, 68, 16, 10, "#171d36");
+    px(306, 86, 28, 88, "#222c4f");
+    px(318, 74, 4, 106, "#0d0a17");
+    px(302, 118, 36, 3, "#0d0a17");
+    px(302, 150, 36, 3, "#0d0a17");
+
+    // Gotycki portal z kamiennych ciosów (filary + ostrołukowy nadproże)
+    const drawColumn = (x) => {
+      px(x, 42, 26, 238, "#181326");
+      px(x + 2, 42, 6, 238, "#241d38");
+      px(x + 12, 42, 4, 238, "#120e1e");
+      px(x + 20, 42, 4, 238, "#100c1a");
+      // Poziome spoiny bloków kamiennych
+      for (let y = 62; y < 276; y += 24) {
+        px(x, y, 26, 2, "#0d0a17");
+        px(x + 2, y + 2, 20, 1, "#2b2342");
+      }
+      // Głowica i cokół kolumny
+      px(x - 5, 34, 36, 10, "#241d38");
+      px(x - 3, 44, 32, 4, "#33294d");
+      px(x - 5, 270, 36, 10, "#241d38");
+      px(x - 3, 268, 32, 3, "#362b52");
+    };
+    drawColumn(98);
+    drawColumn(pw - 124);
+
+    // Gzyms górny z kamiennymi blokami i zwornikiem
+    px(92, 24, pw - 184, 14, "#1c162e");
+    px(92, 24, pw - 184, 3, "#33294f");
+    px(92, 36, pw - 184, 2, "#0c0916");
+    for (let x = 112; x < pw - 112; x += 28) {
+      px(x, 26, 2, 10, "#100c1c");
+    }
+    px(pw / 2 - 14, 20, 28, 22, "#2a2242");
+    px(pw / 2 - 10, 22, 20, 16, "#3a2f59");
+
+    // Wewnętrzne ościeże bramy
+    px(228, 60, 14, 220, "#171226");
+    px(230, 60, 4, 220, "#251e3b");
+    px(398, 60, 14, 220, "#171226");
+    px(406, 60, 4, 220, "#251e3b");
+    px(228, 56, 184, 10, "#1d1730");
+    px(228, 56, 184, 2, "#352b52");
+
+    // Dwa kute żelazne świeczniki z miękką okrągłą poświatą przy bramie
+    const drawCandelabra = (cx) => {
+      drawPixelHalo(g, cx, 188, 22, "rgba(240, 190, 95, 0.05)");
+      drawPixelHalo(g, cx, 187, 14, "rgba(248, 204, 112, 0.08)");
+      drawPixelHalo(g, cx, 186, 8, "rgba(255, 224, 145, 0.14)");
+      // Podstawa i trzon
+      px(cx - 6, 276, 12, 4, "#241d2e");
+      px(cx - 3, 272, 6, 4, "#352c42");
+      px(cx - 1, 198, 2, 74, "#2c2438");
+      px(cx - 8, 198, 16, 2, "#3b304a");
+      px(cx - 8, 194, 2, 5, "#3b304a");
+      px(cx + 6, 194, 2, 5, "#3b304a");
+      // 3 świece i płomyki
+      px(cx - 8, 188, 2, 6, "#e8dfd0");
+      px(cx - 1, 185, 2, 13, "#efe6d8");
+      px(cx + 6, 188, 2, 6, "#e8dfd0");
+      px(cx - 8, 185, 2, 3, "#ffd778");
+      px(cx - 1, 181, 2, 4, "#ffe69e");
+      px(cx + 6, 185, 2, 3, "#ffd778");
+    };
+    drawCandelabra(206);
+    drawCandelabra(434);
+
+    // Szczegółowa kamienna posadzka tarasu (płyty, pęknięcia, schodki, luźne kartki)
+    px(48, 280, pw - 96, 12, "#231d36");
+    px(64, 292, pw - 128, 9, "#171326");
+    px(86, 301, pw - 172, 7, "#110d1c");
+    px(48, 280, pw - 96, 2, "#54467a");
+    px(52, 282, pw - 104, 1, "#392f57");
+
+    const slabTones = ["#27203d", "#201a33", "#2b2442", "#1e1930"];
+    let idx = 0;
+    for (let sx = 54; sx < pw - 64; sx += 38) {
+      const sw = Math.min(36, pw - 54 - sx);
+      px(sx, 283, sw, 8, slabTones[idx % slabTones.length]);
+      px(sx + sw, 281, 2, 11, "#120e1e");
+      if (idx % 3 === 1) {
+        // Drobne pęknięcie kamienia
+        px(sx + 10, 285, 5, 1, "#151124");
+        px(sx + 14, 286, 3, 1, "#151124");
+      }
+      idx++;
+    }
+
+    // Dwie zgubione kartki pergaminu na kamieniach
+    px(268, 281, 10, 3, "#cfc3ab");
+    px(270, 282, 6, 1, "#8c7f6b");
+    px(364, 283, 8, 2, "#bdb099");
+
+    return c;
+  }
+
+  const prologueBgCanvas = buildPrologueBackdrop();
+
   function renderPrologue() {
-    rect(0, 0, VIEW_W, VIEW_H, "#0c0a14");
-    // Kamienna posadzka (statyczna)
-    rect(120, 560, VIEW_W - 240, 14, "#231d36");
-    rect(160, 574, VIEW_W - 320, 10, "#171326");
-    rect(120, 560, VIEW_W - 240, 3, "#433863");
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(prologueBgCanvas, 0, 0, VIEW_W, VIEW_H);
 
     // Gracz po LEWEJ, Głupiec po PRAWEJ
     const leftX = 330;
     const rightX = 940;
     const floorY = 560;
 
-    drawPlayerStatic(ctx, leftX, floorY, 3.0, 1);
+    const current = prologueLines[Math.min(prologueIdx, prologueLines.length - 1)];
+
+    // Subtelne podświetlenie posadzki pod aktualnym rozmówcą
+    if (current.speaker === "fool") {
+      rect(rightX - 120, floorY - 4, 240, 8, "rgba(232, 194, 116, 0.24)");
+      rect(rightX - 84, floorY - 2, 168, 4, "rgba(245, 212, 138, 0.42)");
+    } else {
+      rect(leftX - 96, floorY - 4, 192, 8, "rgba(150, 174, 238, 0.24)");
+      rect(leftX - 66, floorY - 2, 132, 4, "rgba(184, 202, 250, 0.42)");
+    }
+
+    drawPlayerStatic(ctx, leftX, floorY, 2.9, 1);
     drawSprite(sprites.foolProlog, rightX, floorY, 240, 270, false);
 
-    const current = prologueLines[Math.min(prologueIdx, prologueLines.length - 1)];
+    const progress = `${Math.min(prologueIdx + 1, prologueLines.length)} / ${prologueLines.length} ▸`;
     if (current.speaker === "fool") {
-      drawSpeechBubble(rightX, floorY - 278, current.text, "Głupiec", 520);
+      drawSpeechBubble(rightX, floorY - 282, current.text, "Głupiec", 530, { progress });
     } else {
-      drawSpeechBubble(leftX, floorY - 230, current.text, "Ty", 440);
+      drawSpeechBubble(leftX, floorY - 246, current.text, "Ty", 450, { progress });
+    }
+  }
+
+  // ============================================================================
+  // POMOCNICZY GENERATOR LOSOWY (deterministyczny PRNG bez migania klatek)
+  // ============================================================================
+  function createRng(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // Paleta grzbietów ksiąg w Bibliotece (przygaszone, gotyckie odcienie)
+  const BOOK_PALETTE = [
+    { fill: "#7a2e3d", shade: "#571e2a", band: "#d4b06a" },
+    { fill: "#364f70", shade: "#243752", band: "#a9bfd9" },
+    { fill: "#4f6340", shade: "#36452b", band: "#c9bc82" },
+    { fill: "#856237", shade: "#5e4323", band: "#e6c88a" },
+    { fill: "#5a3d70", shade: "#3f2852", band: "#cbb0e0" },
+    { fill: "#38615e", shade: "#244240", band: "#9ec9c4" },
+    { fill: "#6e473b", shade: "#4d3027", band: "#d1ad86" },
+    { fill: "#4a475c", shade: "#333142", band: "#b5b0c9" },
+    { fill: "#94463b", shade: "#692e26", band: "#e8bf8e" },
+    { fill: "#6b6248", shade: "#4a4330", band: "#d9cfa8" },
+    { fill: "#2f3d54", shade: "#1f293b", band: "#d4b06a" },
+    { fill: "#6e2c48", shade: "#4a1c30", band: "#dba2b8" }
+  ];
+
+  // Generuje raz losowy, naturalny układ książek i drobnych rekwizytów na półkach
+  // (różne szerokości, wysokości, przerwy, leżące stosiki, klepsydry, zwoje i świeczki)
+  function generateShelfRows(innerWidth, rowCount, maxBookHeight, rng) {
+    const rows = [];
+    for (let row = 0; row < rowCount; row++) {
+      const entries = [];
+      let cx = 3 + Math.floor(rng() * 5);
+      let lastColorIdx = -1;
+
+      while (cx < innerWidth - 10) {
+        const remaining = innerWidth - 4 - cx;
+
+        // Losowa luka między grupami książek (czasem z drobnym rekwizytem bibliotecznym!)
+        if (rng() < 0.17 && remaining > 20) {
+          const gapW = 10 + Math.floor(rng() * 14);
+          if (gapW >= 14 && rng() < 0.34) {
+            const propTypes = ["candle", "scroll", "hourglass"];
+            entries.push({
+              kind: "prop",
+              prop: propTypes[Math.floor(rng() * propTypes.length)],
+              x: cx + Math.floor((gapW - 10) / 2)
+            });
+          }
+          cx += gapW;
+          continue;
+        }
+
+        // Czasem mały stosik 2–3 książek leżących poziomo
+        if (rng() < 0.14 && remaining >= 32) {
+          const stackW = Math.min(remaining - 2, 24 + Math.floor(rng() * 10));
+          const count = rng() < 0.5 ? 2 : 3;
+          const stackBooks = [];
+          let sy = 0;
+          for (let i = 0; i < count; i++) {
+            let colorIdx = Math.floor(rng() * BOOK_PALETTE.length);
+            if (colorIdx === lastColorIdx) {
+              colorIdx = (colorIdx + 1 + Math.floor(rng() * (BOOK_PALETTE.length - 1))) % BOOK_PALETTE.length;
+            }
+            lastColorIdx = colorIdx;
+            const sh = 6 + (rng() < 0.45 ? 2 : 0);
+            const sw = Math.max(18, stackW - Math.floor(rng() * 5));
+            const ox = Math.floor(rng() * Math.max(1, stackW - sw + 1));
+            stackBooks.push({ ox, sy, w: sw, h: sh, palette: BOOK_PALETTE[colorIdx], pagesRight: rng() < 0.5 });
+            sy += sh;
+          }
+          entries.push({ kind: "stack", x: cx, books: stackBooks });
+          cx += stackW + 3 + Math.floor(rng() * 6);
+          continue;
+        }
+
+        // Standardowa stojąca książka o losowej grubości i wysokości
+        const bw = Math.min(remaining, 6 + Math.floor(rng() * 9)); // 6..14 px
+        if (bw < 6) break;
+        const minH = Math.max(16, Math.floor(maxBookHeight * 0.52));
+        const bh = minH + Math.floor(rng() * Math.max(2, maxBookHeight - minH + 1));
+
+        let colorIdx = Math.floor(rng() * BOOK_PALETTE.length);
+        if (colorIdx === lastColorIdx) {
+          colorIdx = (colorIdx + 1 + Math.floor(rng() * (BOOK_PALETTE.length - 1))) % BOOK_PALETTE.length;
+        }
+        lastColorIdx = colorIdx;
+
+        entries.push({
+          kind: "book",
+          x: cx,
+          w: bw,
+          h: bh,
+          palette: BOOK_PALETTE[colorIdx],
+          topBand: rng() < 0.55,
+          bottomBand: rng() < 0.35,
+          ribbed: bw >= 8 && rng() < 0.38,
+          label: bw >= 9 && bh >= 24 && rng() < 0.24
+        });
+
+        cx += bw + 1 + (rng() < 0.22 ? 2 : 0);
+      }
+      rows.push(entries);
+    }
+    return rows;
+  }
+
+  function drawShelfRowsToCtx(targetCtx, originX, baseY, rows, rowStartY, rowStepY, innerWidth) {
+    const r = (x, y, w, h, c) => {
+      targetCtx.fillStyle = c;
+      targetCtx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    };
+
+    for (let row = 0; row < rows.length; row++) {
+      const ry = baseY + rowStartY + row * rowStepY;
+      // Głęboki cień wewnątrz wnęki półki
+      r(originX, ry - rowStepY + 8, innerWidth, 6, "rgba(0,0,0,0.34)");
+      // Półka drewniana z krawędzią świetlną, słojami i cieniem pod spodem
+      r(originX, ry, innerWidth, 2, "#593e4e");
+      r(originX, ry + 2, innerWidth, 4, "#3b2835");
+      r(originX, ry + 6, innerWidth, 3, "#0d080f");
+
+      for (const entry of rows[row]) {
+        if (entry.kind === "book") {
+          const bx = originX + entry.x;
+          const by = ry - entry.h;
+          // Ciemna obwódka grzbietu i wypełnienie
+          r(bx - 1, by - 1, entry.w + 2, entry.h + 1, "#120c14");
+          r(bx, by, entry.w, entry.h, entry.palette.fill);
+          // Jasna lewa krawędź i ciemna prawa dla efektu 3D
+          r(bx, by + 1, 2, entry.h - 1, "rgba(255,245,225,0.12)");
+          if (entry.w >= 7) {
+            r(bx + entry.w - 2, by, 2, entry.h, entry.palette.shade);
+          }
+          // Górna krawędź kartek
+          r(bx + 1, by, Math.max(2, entry.w - 2), 2, "#d1c5ad");
+          r(bx, by + 2, entry.w, 1, entry.palette.shade);
+          if (entry.topBand) {
+            r(bx + 1, by + 6, Math.max(2, entry.w - 3), 2, entry.palette.band);
+          }
+          if (entry.bottomBand) {
+            r(bx + 1, ry - 6, Math.max(2, entry.w - 3), 2, entry.palette.band);
+          }
+          if (entry.ribbed) {
+            r(bx + 1, by + Math.floor(entry.h * 0.55), Math.max(2, entry.w - 3), 2, entry.palette.shade);
+            r(bx + 1, by + Math.floor(entry.h * 0.72), Math.max(2, entry.w - 3), 2, entry.palette.shade);
+          }
+          if (entry.label) {
+            r(bx + 2, by + Math.floor(entry.h * 0.34), entry.w - 5, 6, "#dfd3ba");
+            r(bx + 3, by + Math.floor(entry.h * 0.34) + 2, Math.max(1, entry.w - 7), 2, "#6e5c4d");
+          }
+        } else if (entry.kind === "stack") {
+          for (const sb of entry.books) {
+            const bx = originX + entry.x + sb.ox;
+            const by = ry - sb.sy - sb.h;
+            r(bx - 1, by - 1, sb.w + 2, sb.h + 1, "#120c14");
+            r(bx, by, sb.w, sb.h, sb.palette.fill);
+            r(bx, by, sb.w, 2, sb.palette.shade);
+            if (sb.pagesRight) {
+              r(bx + sb.w - 5, by + 2, 5, Math.max(2, sb.h - 3), "#dcd1ba");
+              r(bx + sb.w - 4, by + 3, 4, 1, "#b0a38b");
+            } else {
+              r(bx, by + 2, 5, Math.max(2, sb.h - 3), "#dcd1ba");
+              r(bx, by + 3, 4, 1, "#b0a38b");
+            }
+          }
+        } else if (entry.kind === "prop") {
+          const px = originX + entry.x;
+          if (entry.prop === "candle") {
+            r(px - 3, ry - 20, 14, 16, "rgba(245, 200, 100, 0.14)");
+            r(px, ry - 4, 8, 4, "#8a6b38");
+            r(px + 2, ry - 12, 4, 8, "#ebe2cf");
+            r(px + 3, ry - 16, 2, 4, "#ffd778");
+          } else if (entry.prop === "hourglass") {
+            r(px, ry - 16, 10, 2, "#b58d48");
+            r(px, ry - 2, 10, 2, "#b58d48");
+            r(px + 1, ry - 14, 2, 12, "#876731");
+            r(px + 7, ry - 14, 2, 12, "#876731");
+            r(px + 3, ry - 13, 4, 5, "#8db4cc");
+            r(px + 4, ry - 8, 2, 2, "#e8cf90");
+            r(px + 3, ry - 6, 4, 4, "#d9b971");
+          } else {
+            // Zwinięty zwój pergaminu z czerwoną pieczęcią
+            r(px, ry - 8, 12, 6, "#d9ccb2");
+            r(px, ry - 8, 2, 6, "#a6977d");
+            r(px + 10, ry - 8, 2, 6, "#a6977d");
+            r(px + 5, ry - 7, 2, 4, "#a82d3f");
+          }
+        }
+      }
     }
   }
 
@@ -378,6 +1358,149 @@
   };
 
   const camera = { x: 0, y: 0 };
+  const CAM_SMOOTH = 5.0;
+
+  // ============================================================================
+  // SYSTEM ŚLADU GRACZA I PODĄŻAJĄCYCH TOWARZYSZY
+  // ============================================================================
+  let playerTrail = [];
+  const libWolfFollower = { active: false, x: 0, y: 0, facing: 1 };
+
+  function resetPlayerTrail(x, y, backDx = -1, backDy = 0, seedDist = 0) {
+    playerTrail = [{ x, y }];
+    if (seedDist > 0) {
+      const steps = Math.ceil(seedDist / 6);
+      for (let i = 1; i <= steps; i++) {
+        const d = (i / steps) * seedDist;
+        playerTrail.push({ x: x + backDx * d, y: y + backDy * d });
+      }
+    }
+  }
+
+  function recordPlayerTrail() {
+    if (playerTrail.length === 0) {
+      playerTrail.push({ x: player.x, y: player.y });
+      return;
+    }
+    const head = playerTrail[0];
+    const dist = Math.hypot(player.x - head.x, player.y - head.y);
+    if (dist < 4) return;
+    playerTrail.unshift({ x: player.x, y: player.y });
+
+    let acc = 0;
+    for (let i = 1; i < playerTrail.length; i++) {
+      acc += Math.hypot(
+        playerTrail[i].x - playerTrail[i - 1].x,
+        playerTrail[i].y - playerTrail[i - 1].y
+      );
+      if (acc > 460) {
+        playerTrail.length = i + 1;
+        break;
+      }
+    }
+  }
+
+  function getTrailTotalLength() {
+    let acc = 0;
+    for (let i = 1; i < playerTrail.length; i++) {
+      acc += Math.hypot(
+        playerTrail[i].x - playerTrail[i - 1].x,
+        playerTrail[i].y - playerTrail[i - 1].y
+      );
+    }
+    return acc;
+  }
+
+  function sampleTrailAtDistance(targetDist) {
+    if (playerTrail.length === 0) return { x: player.x, y: player.y };
+    let acc = 0;
+    for (let i = 1; i < playerTrail.length; i++) {
+      const a = playerTrail[i - 1];
+      const b = playerTrail[i];
+      const seg = Math.hypot(b.x - a.x, b.y - a.y);
+      if (acc + seg >= targetDist && seg > 0.001) {
+        const t = (targetDist - acc) / seg;
+        return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+      }
+      acc += seg;
+    }
+    return playerTrail[playerTrail.length - 1];
+  }
+
+  function activateFollower(follower, startX, startY, facing = 1) {
+    follower.active = true;
+    follower.x = startX;
+    follower.y = startY;
+    follower.facing = facing;
+  }
+
+  function updateFollower(follower, targetDist, dt, otherFollowers = [], clampPosFn = null) {
+    if (!follower.active) return;
+
+    const trailLen = getTrailTotalLength();
+    let tx;
+    let ty;
+
+    if (trailLen >= targetDist) {
+      const pt = sampleTrailAtDistance(targetDist);
+      tx = pt.x;
+      ty = pt.y;
+    } else {
+      const dxP = follower.x - player.x;
+      const dyP = follower.y - player.y;
+      const distP = Math.hypot(dxP, dyP);
+      if (distP > targetDist + 6) {
+        tx = player.x + (dxP / distP) * targetDist;
+        ty = player.y + (dyP / distP) * targetDist;
+      } else if (distP > 0.01 && distP < 48) {
+        tx = player.x + (dxP / distP) * 52;
+        ty = player.y + (dyP / distP) * 52;
+      } else {
+        tx = follower.x;
+        ty = follower.y;
+      }
+    }
+
+    // Delikatna separacja między towarzyszami, żeby nie nakładali się na siebie
+    for (const other of otherFollowers) {
+      if (!other || !other.active || other === follower) continue;
+      const sdx = tx - other.x;
+      const sdy = ty - other.y;
+      const sdist = Math.hypot(sdx, sdy);
+      if (sdist > 0.01 && sdist < 50) {
+        const push = (50 - sdist) * 0.5;
+        tx += (sdx / sdist) * push;
+        ty += (sdy / sdist) * push;
+      }
+    }
+
+    // Nie wchodź bezpośrednio na gracza
+    const pdx = tx - player.x;
+    const pdy = ty - player.y;
+    const pdist = Math.hypot(pdx, pdy);
+    if (pdist > 0.01 && pdist < 46) {
+      tx = player.x + (pdx / pdist) * 46;
+      ty = player.y + (pdy / pdist) * 46;
+    }
+
+    const dx = tx - follower.x;
+    const dy = ty - follower.y;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist > 2.5) {
+      const maxSpd = Math.max(getPlayerSpeed() * 1.18, 225);
+      const spd = Math.min(maxSpd, Math.max(52, dist * 5.0));
+      const step = Math.min(dist, spd * dt);
+      const mx = (dx / dist) * step;
+      const my = (dy / dist) * step;
+      follower.x += mx;
+      follower.y += my;
+      if (clampPosFn) clampPosFn(follower);
+      if (Math.abs(mx) > 0.35) {
+        follower.facing = mx > 0 ? 1 : -1;
+      }
+    }
+  }
 
   function getPlayerSpeed() {
     let spd = player.baseSpeed + globalState.speedBonus;
@@ -400,6 +1523,24 @@
     { x: 2040, y: 820, w: 260, h: 52, tall: 185 },
     { x: 2400, y: 820, w: 260, h: 52, tall: 185 }
   ];
+
+  // Jednorazowa losowa generacja książek na wszystkich regałach (ściennych i wolnostojących)
+  const libBookRng = createRng((Date.now() ^ 0x5f3759df) >>> 0);
+  const libWallSections = [];
+  for (let x = 60; x < LIB_W - 60; x += 280) {
+    if (((x - 60) / 280) % 2 === 1) {
+      libWallSections.push({ type: "window", x });
+    } else {
+      libWallSections.push({
+        type: "shelf",
+        x,
+        rows: generateShelfRows(236, 4, 38, libBookRng)
+      });
+    }
+  }
+  for (const s of libBookshelves) {
+    s.rows = generateShelfRows(s.w - 16, 3, 36, libBookRng);
+  }
 
   const libFool = {
     x: 1600,
@@ -467,6 +1608,12 @@
     player.x = 1440;
     player.y = 520;
     player.facing = 1;
+    resetPlayerTrail(player.x, player.y, -1, 0, globalState.permanentWolf ? 82 : 0);
+    if (globalState.permanentWolf) {
+      activateFollower(libWolfFollower, player.x - 82, player.y + 4, 1);
+    } else {
+      libWolfFollower.active = false;
+    }
     snapCamera(LIB_W, LIB_H);
     updateHud();
   }
@@ -514,6 +1661,7 @@
     const choices = globalState.souvenirs.map((item, idx) => ({
       label: `Poświęć: ${item.name} -> ${item.modLabel}`,
       style: "crimson",
+      icon: getSouvenirIcon(item.name),
       onClick: () => {
         globalState.speedBonus += item.speedAdd;
         globalState.souvenirs.splice(idx, 1);
@@ -633,124 +1781,378 @@
     }
   }
 
-  function renderLibrary() {
-    const ox = -Math.round(camera.x);
-    const oy = -Math.round(camera.y);
+  // Pre-render wysokoszczegółowej architektury i mebli Biblioteki (deski, dywany, okna, regały, biurko, pulpity)
+  function buildLibraryAssets() {
+    const rng = createRng(0xb1b17026);
 
-    // Podłoga (ciemne deski w wysokiej rozdzielczości)
-    rect(ox, oy + 240, LIB_W, LIB_H - 240, "#1c1624");
-    for (let y = 250; y < LIB_H; y += 32) {
-      rect(ox, oy + y, LIB_W, 2, "#130f1a");
-      for (let x = (y % 64 === 0 ? 0 : 64); x < LIB_W; x += 128) {
-        rect(ox + x, oy + y, 2, 32, "#15111e");
+    // 1. Całe statyczne tło Biblioteki (2880x1280) — podłoga, dywany, ściany kamienne, okna z księżycem, regały ścienne
+    const bg = document.createElement("canvas");
+    bg.width = LIB_W;
+    bg.height = LIB_H;
+    const g = bg.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    const r = (x, y, w, h, c) => {
+      g.fillStyle = c;
+      g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    };
+
+    // Podłoga z dębowych desek (zróżnicowane odcienie, słoje drewna, gwoździe przy łączeniach)
+    const plankTones = ["#1b1524", "#1f1829", "#17121f", "#221a2d", "#1a1423"];
+    r(0, 240, LIB_W, LIB_H - 240, "#191321");
+    for (let y = 248, rowIdx = 0; y < LIB_H; y += 32, rowIdx++) {
+      let x = (rowIdx % 2 === 0 ? 0 : -64);
+      while (x < LIB_W) {
+        const pw = 128 + (Math.floor(rng() * 3) * 32);
+        const tone = plankTones[Math.floor(rng() * plankTones.length)];
+        r(x, y, pw, 30, tone);
+        // Delikatne słoje drewna
+        r(x + 8, y + 6 + Math.floor(rng() * 6), pw - 22, 2, "rgba(255,240,220,0.03)");
+        r(x + 14, y + 18 + Math.floor(rng() * 6), pw - 36, 2, "rgba(0,0,0,0.14)");
+        // Pionowa szczelina + 2 ciemne łebki gwoździ
+        r(x, y, 2, 32, "#110d17");
+        r(x + 5, y + 5, 3, 3, "#100c16");
+        r(x + 5, y + 22, 3, 3, "#100c16");
+        x += pw;
       }
+      r(0, y + 30, LIB_W, 2, "#110d17");
     }
+    // Cień padający od północnej ściany na deski
+    r(60, 268, LIB_W - 120, 14, "rgba(0,0,0,0.38)");
+    r(60, 282, LIB_W - 120, 10, "rgba(0,0,0,0.18)");
 
-    // Dywany
-    rect(ox + 120, oy + 610, LIB_W - 240, 100, "#3b1c2a");
-    rect(ox + 130, oy + 620, LIB_W - 260, 80, "#4f2336");
-    rect(ox + 136, oy + 626, LIB_W - 272, 4, "#a87e4d");
-    rect(ox + 136, oy + 690, LIB_W - 272, 4, "#a87e4d");
+    // Zdobione dywany królewskie (wielowarstwowy haft, romby i złote frędzle)
+    function drawOrnateCarpet(x, y, w, h, vertical = false) {
+      r(x - 4, y - 4, w + 8, h + 8, "rgba(0,0,0,0.36)");
+      r(x, y, w, h, "#2e1420");
+      r(x + 4, y + 4, w - 8, h - 8, "#451d2f");
+      r(x + 10, y + 10, w - 20, h - 20, "#57253b");
+      // Złota obwódka podwójna
+      r(x + 12, y + 12, w - 24, 4, "#b58a50");
+      r(x + 12, y + h - 16, w - 24, 4, "#b58a50");
+      r(x + 12, y + 12, 4, h - 24, "#b58a50");
+      r(x + w - 16, y + 12, 4, h - 24, "#b58a50");
+      r(x + 20, y + 20, w - 40, 2, "#7d5b34");
+      r(x + 20, y + h - 22, w - 40, 2, "#7d5b34");
+      r(x + 20, y + 20, 2, h - 40, "#7d5b34");
+      r(x + w - 22, y + 20, 2, h - 40, "#7d5b34");
 
-    rect(ox + 1370, oy + 275, 140, 820, "#3b1c2a");
-    rect(ox + 1380, oy + 275, 120, 820, "#4f2336");
-    rect(ox + 1386, oy + 275, 4, 820, "#a87e4d");
-    rect(ox + 1490, oy + 275, 4, 820, "#a87e4d");
-
-    // Górna ściana (regały + gotyckie okna, proporcjonalne do postaci ~64px)
-    rect(ox, oy, LIB_W, 250, "#151020");
-    rect(ox, oy + 244, LIB_W, 26, "#2a203b");
-
-    const bColors = ["#7c3442", "#3b5678", "#5b6e49", "#87673c", "#5c4273", "#426b69"];
-    for (let x = 60; x < LIB_W - 60; x += 280) {
-      if (((x - 60) / 280) % 2 === 1) {
-        const wx = ox + x + 70;
-        const wy = oy + 32;
-        rect(wx, wy, 124, 188, "#1e2947");
-        rect(wx + 8, wy + 8, 108, 172, "#2c3d66");
-        rect(wx + 60, wy, 4, 188, "#151020");
-        rect(wx, wy + 70, 124, 4, "#151020");
-        rect(wx, wy + 130, 124, 4, "#151020");
+      // Tkany deseń rombowy wzdłuż środka dywanu
+      if (!vertical) {
+        for (let cx = x + 48; cx < x + w - 48; cx += 64) {
+          const cy = y + Math.floor(h / 2);
+          r(cx - 10, cy - 10, 20, 20, "#471e30");
+          r(cx - 6, cy - 6, 12, 12, "#692e47");
+          r(cx - 2, cy - 2, 4, 4, "#c99f5d");
+        }
+        // Złote frędzle po bokach
+        for (let fy = y + 6; fy < y + h - 6; fy += 8) {
+          r(x - 8, fy, 8, 4, "#a88149");
+          r(x + w, fy, 8, 4, "#a88149");
+        }
       } else {
-        const sx = ox + x + 12;
-        const sy = oy + 24;
-        rect(sx, sy, 252, 212, "#2b1f29");
-        rect(sx + 8, sy + 8, 236, 196, "#1b131c");
-        for (let row = 0; row < 4; row++) {
-          const ry = sy + 52 + row * 46;
-          rect(sx + 8, ry, 236, 6, "#3e2c39");
-          for (let bx = sx + 14; bx < sx + 232; bx += 14) {
-            const bh = 26 + ((bx * 13 + row * 7) % 12);
-            rect(bx, ry - bh, 10, bh, bColors[(bx + row) % bColors.length]);
-          }
+        for (let cy = y + 48; cy < y + h - 48; cy += 64) {
+          const cx = x + Math.floor(w / 2);
+          r(cx - 12, cy - 12, 24, 24, "#471e30");
+          r(cx - 7, cy - 7, 14, 14, "#692e47");
+          r(cx - 3, cy - 3, 6, 6, "#c99f5d");
+        }
+        for (let fx = x + 6; fx < x + w - 6; fx += 8) {
+          r(fx, y + h, 4, 8, "#a88149");
         }
       }
-      // Statyczny świecznik ścienny
-      const cx = ox + x;
-      const cy = oy + 165;
-      rect(cx - 4, cy, 8, 18, "#705738");
-      rect(cx - 3, cy - 10, 6, 10, "#f2c86b");
+    }
+    drawOrnateCarpet(120, 610, LIB_W - 240, 104, false);
+    drawOrnateCarpet(1366, 272, 148, 828, true);
+
+    // Północna ściana z kamiennych ciosów + drewniana boazeria
+    r(0, 0, LIB_W, 250, "#151020");
+    const stoneTones = ["#181226", "#1c162b", "#140f1f", "#1e182e"];
+    for (let sy = 0, sr = 0; sy < 244; sy += 26, sr++) {
+      for (let sx = (sr % 2 === 0 ? 0 : -28); sx < LIB_W; sx += 56) {
+        r(sx + 2, sy + 2, 54, 24, stoneTones[Math.floor(rng() * stoneTones.length)]);
+      }
+    }
+    // Górny gzyms ściany i dolna boazeria z panelami
+    r(0, 0, LIB_W, 12, "#241c36");
+    r(0, 12, LIB_W, 4, "#0d0914");
+    r(0, 240, LIB_W, 30, "#291e36");
+    r(0, 240, LIB_W, 4, "#423257");
+    r(0, 266, LIB_W, 4, "#100c17");
+    for (let px = 68; px < LIB_W - 68; px += 44) {
+      r(px, 246, 36, 18, "#20172b");
+      r(px + 2, 248, 32, 14, "#2d223d");
     }
 
-    // Mury boczne i dolny
-    rect(ox, oy, 60, LIB_H, "#110d19");
-    rect(ox + LIB_W - 60, oy, 60, LIB_H, "#110d19");
-    rect(ox, oy + LIB_H - 48, LIB_W, 48, "#110d19");
-    rect(ox + 60, oy + LIB_H - 52, LIB_W - 120, 4, "#352947");
+    // Sekcje ściany: ostrołukowe okna z poświatą księżyca + bogato zdobione regały ścienne + kinkiety
+    for (const sec of libWallSections) {
+      const x = sec.x;
+      if (sec.type === "window") {
+        const wx = x + 64;
+        const wy = 24;
+        // Kamienna ostrołukowa rama okna
+        r(wx - 8, wy + 24, 144, 184, "#261e38");
+        r(wx + 6, wy + 8, 116, 26, "#261e38");
+        r(wx + 24, wy - 2, 80, 18, "#261e38");
+        r(wx - 4, wy + 28, 136, 176, "#141020");
+        // Szyby witrażowe (gradient nocnego nieba + kratownica ołowiana)
+        r(wx + 4, wy + 32, 120, 168, "#1b2847");
+        r(wx + 14, wy + 16, 100, 24, "#22345c");
+        r(wx + 32, wy + 6, 64, 16, "#2c4475");
+        r(wx + 10, wy + 36, 108, 158, "#263a66");
+        r(wx + 16, wy + 42, 96, 70, "#314b80");
+        // Księżycowe refleksy na górnych szybkach
+        r(wx + 24, wy + 46, 22, 8, "#4f72b0");
+        r(wx + 74, wy + 52, 18, 6, "#4668a3");
+        // Szprosy gotyckie i maswerk
+        r(wx + 62, wy + 6, 4, 194, "#151020");
+        r(wx + 32, wy + 24, 2, 176, "#1a1529");
+        r(wx + 94, wy + 24, 2, 176, "#1a1529");
+        r(wx + 4, wy + 86, 120, 4, "#151020");
+        r(wx + 4, wy + 142, 120, 4, "#151020");
+        // Kamienny parapet
+        r(wx - 12, wy + 202, 152, 10, "#392e52");
+        r(wx - 12, wy + 212, 152, 4, "#120d1c");
+        // Miękka smuga światła księżycowego padająca na dębowe deski podłogi!
+        r(wx + 8, 276, 112, 118, "rgba(110, 150, 225, 0.06)");
+        r(wx + 20, 290, 88, 92, "rgba(130, 175, 245, 0.05)");
+      } else {
+        const sx = x + 12;
+        const sy = 20;
+        // Bogato rzeźbiona obudowa regału ściennego
+        r(sx - 6, sy, 264, 12, "#4a3342");
+        r(sx - 6, sy, 264, 3, "#66485b");
+        r(sx, sy + 12, 252, 212, "#2b1e29");
+        r(sx + 8, sy + 14, 236, 202, "#171018");
+        // Pionowe pilastry po bokach regału
+        r(sx + 2, sy + 12, 4, 210, "#3d2a38");
+        r(sx + 246, sy + 12, 4, 210, "#3d2a38");
+        drawShelfRowsToCtx(g, sx + 8, sy + 4, sec.rows, 52, 46, 236);
+      }
 
-    // Y-sorting obiektów
+      // Kuty kinkiet ścienny z ciepłą, okrągłą warstwową poświatą
+      const cx = x;
+      const cy = 162;
+      drawPixelHalo(g, cx, cy - 10, 44, "rgba(245, 190, 90, 0.05)");
+      drawPixelHalo(g, cx, cy - 12, 26, "rgba(250, 202, 105, 0.08)");
+      drawPixelHalo(g, cx, cy - 14, 14, "rgba(255, 224, 138, 0.14)");
+      r(cx - 6, cy + 4, 12, 20, "#241a24");
+      r(cx - 8, cy, 16, 5, "#87693e");
+      r(cx - 4, cy + 5, 8, 14, "#6b512e");
+      r(cx - 3, cy - 12, 6, 12, "#efe6d5");
+      r(cx - 3, cy - 18, 6, 6, "#f7c459");
+      r(cx - 2, cy - 20, 4, 5, "#fff0a8");
+    }
+
+    // Mury boczne i południowy z kamiennym detalem
+    const drawBorderWall = (wx, wy, ww, wh) => {
+      r(wx, wy, ww, wh, "#110d19");
+      for (let by = wy; by < wy + wh; by += 32) {
+        for (let bx = wx; bx < wx + ww; bx += 32) {
+          r(bx + 2, by + 2, Math.min(28, wx + ww - bx - 2), Math.min(28, wy + wh - by - 2), "#161121");
+        }
+      }
+    };
+    drawBorderWall(0, 0, 60, LIB_H);
+    drawBorderWall(LIB_W - 60, 0, 60, LIB_H);
+    drawBorderWall(0, LIB_H - 48, LIB_W, 48);
+    r(60, 270, 4, LIB_H - 318, "#332747");
+    r(LIB_W - 64, 270, 4, LIB_H - 318, "#332747");
+    r(60, LIB_H - 52, LIB_W - 120, 4, "#3b2e52");
+
+    // 2. Pre-render wolnostojących regałów z gzymsem, pilastrami i losowymi księgami
+    for (const s of libBookshelves) {
+      const cw = s.w + 20;
+      const ch = s.tall + 24;
+      const sc = document.createElement("canvas");
+      sc.width = cw;
+      sc.height = ch;
+      const sg = sc.getContext("2d");
+      sg.imageSmoothingEnabled = false;
+      const sr = (x, y, w, h, c) => {
+        sg.fillStyle = c;
+        sg.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+      };
+      // Miękki cień pod regałem
+      sr(2, s.tall - 2, s.w + 16, 18, "rgba(0,0,0,0.44)");
+      // Ciemna obwódka zewnętrzna mebla
+      sr(8, 2, s.w + 4, s.tall + 4, "#090710");
+      // Korpus regału i wnęka
+      sr(10, 8, s.w, s.tall - 4, "#2d1f2a");
+      sr(18, 16, s.w - 16, s.tall - 22, "#171018");
+      // Pionowe pilastry i rzeźbienia boczne
+      sr(12, 14, 4, s.tall - 18, "#422e3d");
+      sr(10 + s.w - 6, 14, 4, s.tall - 18, "#422e3d");
+      // Rzeźbiony górny gzyms z ząbkowanym fryzem
+      sr(4, 2, s.w + 12, 12, "#090710");
+      sr(6, 4, s.w + 8, 9, "#4a3444");
+      sr(6, 4, s.w + 8, 3, "#66495d");
+      for (let dx = 12; dx < s.w + 4; dx += 12) {
+        sr(dx, 13, 6, 3, "#3b2836");
+      }
+      // Dolny cokół
+      sr(8, s.tall - 6, s.w + 4, 10, "#3b2836");
+      sr(10, s.tall - 6, s.w, 2, "#593e4f");
+
+      drawShelfRowsToCtx(sg, 18, 4, s.rows, 52, 44, s.w - 16);
+      s.canvas = sc;
+    }
+
+    // 3. Pre-render szczegółowego Biurka Poświęcenia z wagą, łańcuszkami, świecami i księgą
+    const deskCanvas = buildPixelGridSprite(78, 58, ({ setPx, fillR, ditherR }) => {
+      // Rzeźbione nogi i poprzeczka pod biurkiem
+      fillR(6, 38, 8, 18, "#291a20");
+      fillR(64, 38, 8, 18, "#291a20");
+      fillR(8, 38, 3, 17, "#3d2831");
+      fillR(66, 38, 3, 17, "#3d2831");
+      fillR(14, 47, 50, 4, "#24161c");
+      fillR(14, 47, 50, 1, "#3d2831");
+
+      // Blat stołu ołtarzowego z fakturą drewna
+      fillR(3, 21, 72, 18, "#3d262f");
+      fillR(5, 22, 68, 14, "#543440");
+      fillR(6, 23, 66, 10, "#633d4b");
+      fillR(5, 36, 68, 3, "#2b1a21");
+      // Słoje na blacie
+      fillR(10, 26, 16, 1, "#4a2e38");
+      fillR(52, 29, 14, 1, "#4a2e38");
+
+      // Haftowany karmazynowy obrus zwisający pośrodku
+      fillR(28, 22, 22, 23, "#6e1d2d");
+      fillR(30, 22, 18, 21, "#8f273b");
+      fillR(30, 40, 18, 2, "#d4ae61"); // złoty szlak
+      ditherR(30, 43, 18, 2, "#d4ae61", "#6e1d2d"); // frędzle
+      fillR(38, 28, 2, 8, "#cfa759"); // symbol wagi na obrusie
+      fillR(35, 31, 8, 2, "#cfa759");
+
+      // Mosiężna Waga Poświęcenia z łańcuszkami i szalkami
+      fillR(34, 24, 10, 3, "#9e7b38");
+      fillR(36, 22, 6, 2, "#c99f51");
+      fillR(38, 7, 2, 16, "#d4ae61");
+      setPx(38, 6, "#f7dd94"); setPx(39, 6, "#f7dd94");
+      fillR(26, 9, 26, 2, "#d4ae61");
+      fillR(27, 9, 24, 1, "#f2d283");
+      // Cienkie łańcuszki i szalki
+      setPx(27, 11, "#8a6d37"); setPx(26, 13, "#8a6d37"); setPx(28, 13, "#8a6d37");
+      setPx(50, 11, "#8a6d37"); setPx(49, 13, "#8a6d37"); setPx(51, 13, "#8a6d37");
+      fillR(23, 15, 9, 3, "#b58d45");
+      fillR(24, 15, 7, 1, "#f2d283");
+      fillR(46, 15, 9, 3, "#b58d45");
+      fillR(47, 15, 7, 1, "#f2d283");
+
+      // Dwa mosiężne świeczniki z topiącym się woskiem i płomykami
+      const drawDeskCandle = (cx) => {
+        fillR(cx - 3, 24, 7, 2, "#9e7b38");
+        fillR(cx - 1, 21, 3, 3, "#c49c4d");
+        fillR(cx - 1, 13, 3, 8, "#ebe2cf");
+        setPx(cx - 1, 16, "#d4c9b2");
+        fillR(cx - 1, 9, 3, 4, "#f7c459");
+        setPx(cx, 8, "#fff2b3");
+      };
+      drawDeskCandle(12);
+      drawDeskCandle(65);
+
+      // Otwarta mała księga rachunkowa i pióro z prawej
+      fillR(54, 26, 10, 6, "#dfd3ba");
+      fillR(58, 26, 2, 6, "#8c7b65");
+      setPx(55, 28, "#5e5045"); setPx(56, 28, "#5e5045"); setPx(61, 28, "#5e5045");
+      setPx(63, 23, "#e8e4dc"); setPx(62, 24, "#cfc9be");
+    });
+
+    // 4. Pre-render szczegółowych pulpitów z księgami dla każdej z 11 ksiąg
+    for (const b of libBooks) {
+      b.canvas = buildPixelGridSprite(36, 46, ({ setPx, fillR }) => {
+        // Podstawa i rzeźbiona kolumna pulpitu
+        fillR(9, 39, 18, 4, "#241b2b");
+        fillR(11, 36, 14, 4, "#362940");
+        fillR(12, 37, 12, 1, "#523f61");
+        fillR(15, 20, 6, 17, "#2e2236");
+        fillR(16, 20, 3, 16, "#453452");
+        fillR(14, 27, 8, 2, "#b58d48"); // mosiężny pierścień
+        // Blat pulpitu
+        fillR(5, 13, 26, 9, "#33253d");
+        fillR(6, 14, 24, 7, "#4b3859");
+        fillR(6, 14, 24, 2, "#654d78");
+
+        if (b.active) {
+          // Otwarta bogato zdobiona księga Czerwonego Kapturka
+          fillR(6, 7, 24, 11, b.color);
+          fillR(8, 8, 9, 9, "#f5ebd6");
+          fillR(19, 8, 9, 9, "#efe3cb");
+          fillR(17, 8, 2, 9, "#bfb097"); // zgięcie stron
+          // Miniaturowe linijki pisma i czerwony inicjał
+          fillR(9, 10, 3, 3, "#bd2d40");
+          fillR(13, 10, 3, 1, "#5c4c40"); fillR(9, 14, 7, 1, "#5c4c40");
+          fillR(20, 10, 7, 1, "#5c4c40"); fillR(20, 12, 6, 1, "#5c4c40"); fillR(20, 14, 7, 1, "#5c4c40");
+          // Złote narożniki i długa czerwona zakładka
+          setPx(6, 7, "#f2ca7e"); setPx(29, 7, "#f2ca7e");
+          setPx(6, 17, "#f2ca7e"); setPx(29, 17, "#f2ca7e");
+          fillR(17, 15, 2, 11, "#d92b40");
+          setPx(17, 26, "#f2576b");
+        } else {
+          // Zamknięty zapieczętowany tom z okuciami i symbolem
+          fillR(8, 7, 20, 11, b.color);
+          fillR(8, 7, 3, 11, "rgba(0,0,0,0.32)"); // grzbiet
+          fillR(11, 8, 16, 9, b.color);
+          fillR(10, 17, 17, 2, "#d9ccb2"); // brzeg kartek
+          // Metalowe narożniki i centralna pieczęć
+          setPx(9, 8, b.accent); setPx(26, 8, b.accent);
+          setPx(9, 16, b.accent); setPx(26, 16, b.accent);
+          fillR(17, 10, 4, 4, b.accent);
+          fillR(18, 11, 2, 2, b.color);
+        }
+      });
+    }
+
+    return { bg, deskCanvas };
+  }
+
+  const libAssets = buildLibraryAssets();
+
+  function renderLibrary() {
+    const camX = Math.round(camera.x);
+    const camY = Math.round(camera.y);
+
+    // 1. Pre-renderowane bogate tło Biblioteki (deski, dywany, okna, ściany, regały ścienne)
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(libAssets.bg, camX, camY, VIEW_W, VIEW_H, 0, 0, VIEW_W, VIEW_H);
+
+    // 2. Y-sorting obiektów wolnostojących i postaci
     const items = [];
 
     for (const s of libBookshelves) {
       items.push({
         sortY: s.y + s.h,
         draw: () => {
-          const sx = Math.round(s.x - camera.x);
-          const sy = Math.round(s.y + s.h - s.tall - camera.y);
-          rect(sx - 6, Math.round(s.y + s.h - 8 - camera.y), s.w + 12, 16, "rgba(0,0,0,0.4)");
-          rect(sx, sy, s.w, s.tall, "#2e212b");
-          rect(sx + 8, sy + 12, s.w - 16, s.tall - 20, "#1b131c");
-          rect(sx - 4, sy, s.w + 8, 10, "#45313f");
-          for (let row = 0; row < 3; row++) {
-            const ry = sy + 52 + row * 44;
-            rect(sx + 8, ry, s.w - 16, 6, "#402d3a");
-            for (let bx = sx + 14; bx < sx + s.w - 22; bx += 14) {
-              const bh = 22 + ((bx * 7 + row * 5) % 12);
-              rect(bx, ry - bh, 10, bh, bColors[(bx + row) % bColors.length]);
-            }
-          }
+          const sx = s.x - 10 - camX;
+          const sy = s.y + s.h - s.tall - 6 - camY;
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(s.canvas, sx, sy);
         }
       });
     }
 
-    // Biurko Poświęcenia
+    // Biurko Poświęcenia z miękką okrągłą poświatą świec
     items.push({
       sortY: libDesk.y + 20,
       draw: () => {
-        const dx = Math.round(libDesk.x - 68 - camera.x);
-        const dy = Math.round(libDesk.y - 34 - camera.y);
-        rect(dx - 6, dy + 48, 148, 14, "rgba(0,0,0,0.45)");
-        rect(dx + 8, dy + 28, 12, 30, "#291c22");
-        rect(dx + 116, dy + 28, 12, 30, "#291c22");
-        rect(dx, dy, 136, 36, "#452d36");
-        rect(dx + 6, dy + 6, 124, 22, "#5c3b47");
-        rect(dx + 50, dy + 2, 36, 38, "#7d293b");
-        rect(dx + 66, dy - 16, 4, 22, "#d4b26a");
-        rect(dx + 52, dy - 14, 32, 3, "#d4b26a");
-        rect(dx + 50, dy - 8, 10, 5, "#b5924c");
-        rect(dx + 76, dy - 8, 10, 5, "#b5924c");
-        rect(dx + 18, dy - 12, 6, 14, "#ede5d5");
-        rect(dx + 20, dy - 18, 3, 6, "#ffd97d");
-        rect(dx + 112, dy - 12, 6, 14, "#ede5d5");
-        rect(dx + 114, dy - 18, 3, 6, "#ffd97d");
+        const dx = Math.round(libDesk.x - 78) - camX;
+        const dy = Math.round(libDesk.y - 78) - camY;
+        rect(dx + 6, dy + 94, 144, 16, "rgba(0,0,0,0.44)");
+        drawPixelHalo(ctx, dx + 25, dy + 22, 24, "rgba(255, 206, 105, 0.12)");
+        drawPixelHalo(ctx, dx + 131, dy + 22, 24, "rgba(255, 206, 105, 0.12)");
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(libAssets.deskCanvas, dx, dy);
       }
     });
 
-    // Siedzący Głupiec (PNG bez tła!)
+    // Siedzący Głupiec (PNG bez tła + cień fotela)
     items.push({
       sortY: libFool.y + 20,
       draw: () => {
-        drawSprite(sprites.foolLibrary, libFool.x - camera.x, libFool.y + 24 - camera.y, 88, 94, false);
+        const fx = Math.round(libFool.x) - camX;
+        const fy = Math.round(libFool.y + 24) - camY;
+        rect(fx - 38, fy - 12, 76, 16, "rgba(0,0,0,0.46)");
+        drawSprite(sprites.foolLibrary, fx, fy, 88, 94, false);
       }
     });
 
@@ -759,30 +2161,28 @@
       items.push({
         sortY: b.y + 6,
         draw: () => {
-          const bx = Math.round(b.x - camera.x);
-          const by = Math.round(b.y - camera.y);
-          rect(bx - 22, by + 2, 44, 12, "rgba(0,0,0,0.42)");
-          rect(bx - 18, by - 8, 36, 12, "#2c2233");
-          rect(bx - 7, by - 40, 14, 34, "#3d2f47");
-          rect(bx - 24, by - 50, 48, 12, "#524061");
+          const bx = Math.round(b.x) - camX;
+          const by = Math.round(b.y) - camY;
           if (b.active) {
-            rect(bx - 28, by - 66, 56, 22, "rgba(184, 48, 66, 0.35)");
+            drawPixelHalo(ctx, bx, by + 2, 42, "rgba(184, 48, 66, 0.16)");
+            drawPixelHalo(ctx, bx, by - 62, 30, "rgba(242, 185, 110, 0.14)");
           }
-          rect(bx - 18, by - 62, 36, 16, b.color);
-          rect(bx - 13, by - 59, 26, 10, b.active ? "#f4ead5" : b.accent);
-          if (b.active) rect(bx, by - 54, 4, 16, "#d92b40");
+          rect(bx - 24, by + 2, 48, 12, "rgba(0,0,0,0.44)");
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(b.canvas, bx - 36, by - 82);
         }
       });
     }
 
-    // Stały towarzysz Wilk w Bibliotece (jeśli przeżył jako przyjaciel!)
-    if (globalState.permanentWolf) {
+    // Stały towarzysz Wilk w Bibliotece (podąża własnym krokiem za graczem!)
+    if (globalState.permanentWolf && libWolfFollower.active) {
       items.push({
-        sortY: player.y + 2,
+        sortY: libWolfFollower.y + 10,
         draw: () => {
-          const wx = player.x - player.facing * 64 - camera.x;
-          const wy = player.y + 10 - camera.y;
-          drawSprite(sprites.wolf, wx, wy, 78, 58, player.facing > 0);
+          const wx = Math.round(libWolfFollower.x) - camX;
+          const wy = Math.round(libWolfFollower.y + 10) - camY;
+          rect(wx - 28, wy - 7, 56, 11, "rgba(0,0,0,0.44)");
+          drawSprite(sprites.wolf, wx, wy, 78, 58, libWolfFollower.facing > 0);
         }
       });
     }
@@ -790,7 +2190,7 @@
     // Gracz
     items.push({
       sortY: player.y + 10,
-      draw: () => drawPlayerStatic(ctx, player.x - camera.x, player.y + 10 - camera.y, 1, player.facing)
+      draw: () => drawPlayerStatic(ctx, player.x - camX, player.y + 10 - camY, 1, player.facing)
     });
 
     items.sort((a, b) => a.sortY - b.sortY);
@@ -800,78 +2200,942 @@
     if (!modalOpen) {
       const near = findNearestLibraryInteractable();
       if (near) {
-        drawInteractPrompt(near.x - camera.x, near.y - camera.y);
+        drawInteractPrompt(near.x - camX, near.y - camY);
       }
     }
 
     if (activeBubble && !modalOpen) {
-      drawSpeechBubble(activeBubble.x - camera.x, activeBubble.y - camera.y, activeBubble.text, activeBubble.speaker);
+      drawSpeechBubble(activeBubble.x - camX, activeBubble.y - camY, activeBubble.text, activeBubble.speaker);
     }
   }
 
   function drawInteractPrompt(px, py) {
     const x = Math.round(px);
     const y = Math.round(py);
-    rect(x - 16, y - 26, 32, 26, "#141020");
+    rect(x - 16, y - 28, 36, 28, "rgba(0,0,0,0.5)");
+    rect(x - 18, y - 30, 36, 28, "#07050c");
+    rect(x - 16, y - 28, 32, 24, "#181326");
     ctx.strokeStyle = "#f0c874";
     ctx.lineWidth = 2;
-    ctx.strokeRect(x - 15, y - 25, 30, 24);
+    ctx.strokeRect(x - 15, y - 27, 30, 22);
+    rect(x - 4, y - 4, 8, 4, "#07050c");
+    rect(x - 2, y - 4, 4, 3, "#f0c874");
     ctx.font = '24px "VT323", monospace';
-    ctx.fillStyle = "#f6eedc";
-    ctx.fillText("E", x - 5, y - 6);
+    ctx.fillStyle = "#f7eedb";
+    ctx.fillText("E", x - 5, y - 9);
   }
 
   // ============================================================================
-  // SCENA 3: LAS CZERWONEGO KAPTURKA (Labirynt 35x22 = 4480x2816 px)
+  // SCENA 3: LAS CZERWONEGO KAPTURKA (Naturalny, organiczny las 4480x2816 px)
   // ============================================================================
-  // Legenda:
-  // # = gęsty las (ściana)
-  // . = ścieżka
-  // 1, 2, 3 = 3 polany (tutaj respią się uciekające Zające)
-  // S = start
-  // C = środek labiryntu (Czerwony Kapturek)
-  // B = najdalszy punkt (Chatka Babci)
-  const FOREST_GRID = [
-    "###################################",
-    "#................................##",
-    "#.S.#.1111.#......#.......#......##",
-    "#...#.1111.#.####.#.#####.#.2222..#",
-    "#...#.1111...#....#.#.....#.2222..#",
-    "###.#.1111.###.####.#.###.#.2222.##",
-    "#...#......#...#....#.#...#.2222..#",
-    "#.########.#.###.####.#.###.#####.#",
-    "#.#........#.#...#....#.#.......#.#",
-    "#.#.########.#.###.####.#.#####.#.#",
-    "#.#..........#.#........#.....#.#.#",
-    "#.######.###.#.#.C.######.###.#.#.#",
-    "#......#.#...#.#...#......#...#...#",
-    "######.#.#.###.###.#.######.#####.#",
-    "#......#.#.#.....#.#.#......#.....#",
-    "#.####.#.#.#.###.#.#.#.####.#.###.#",
-    "#.#....3333..#...#...#.#..#...#...#",
-    "#.#.##.3333.##.#######.#..#####.#.#",
-    "#...##.3333.#..........#........#.#",
-    "###.##.3333.#.##########.#####.BB.#",
-    "#...........#..................BB.#",
-    "###################################"
+  // Zamiast kwadratowego labiryntu na siatce — kręte, skośne leśne ścieżki,
+  // nieregularne polany oraz organicznie rozłożone (Poisson-Disc) drzewa i krzewy
+  // z płynnymi kolizjami kołowymi i sortowaniem głębi (Y-sorting).
+
+  const FOREST_NODES = {
+    start:     { x: 460,  y: 440  },
+    clearing1: { x: 1180, y: 600  },
+    clearing2: { x: 3660, y: 580  },
+    clearing3: { x: 1140, y: 2220 },
+    center:    { x: 2240, y: 1460 },
+    grandma:   { x: 3920, y: 2320 },
+    nA: { x: 640,  y: 1200 },
+    nB: { x: 2040, y: 400  },
+    nC: { x: 2860, y: 740  },
+    nD: { x: 1460, y: 1340 },
+    nE: { x: 3140, y: 1280 },
+    nF: { x: 480,  y: 1900 },
+    nG: { x: 2180, y: 2360 },
+    nH: { x: 3040, y: 1980 },
+    nI: { x: 3740, y: 1460 },
+    nJ: { x: 1820, y: 940  },
+    nK: { x: 2660, y: 1840 }
+  };
+
+  const FOREST_GLADES = [
+    { id: "start",     x: 460,  y: 440,  rx: 150, ry: 135, kind: "path" },
+    { id: "clearing1", x: 1180, y: 600,  rx: 265, ry: 215, kind: "clearing", zone: "Polana I (Północno-Zachodnia)" },
+    { id: "clearing2", x: 3660, y: 580,  rx: 270, ry: 220, kind: "clearing", zone: "Polana II (Północno-Wschodnia)" },
+    { id: "clearing3", x: 1140, y: 2220, rx: 265, ry: 220, kind: "clearing", zone: "Polana III (Południowo-Zachodnia)" },
+    { id: "center",    x: 2240, y: 1460, rx: 205, ry: 175, kind: "center",   zone: "Środek Lasu" },
+    { id: "grandma",   x: 3920, y: 2300, rx: 295, ry: 255, kind: "grandma",  zone: "Najdalszy Punkt — Chatka Babci" },
+    { id: "nA", x: 640,  y: 1200, rx: 110, ry: 98,  kind: "nook" },
+    { id: "nB", x: 2040, y: 400,  rx: 115, ry: 100, kind: "nook" },
+    { id: "nC", x: 2860, y: 740,  rx: 115, ry: 105, kind: "nook" },
+    { id: "nD", x: 1460, y: 1340, rx: 118, ry: 105, kind: "nook" },
+    { id: "nE", x: 3140, y: 1280, rx: 118, ry: 108, kind: "nook" },
+    { id: "nF", x: 480,  y: 1900, rx: 108, ry: 98,  kind: "nook" },
+    { id: "nG", x: 2180, y: 2360, rx: 120, ry: 105, kind: "nook" },
+    { id: "nH", x: 3040, y: 1980, rx: 118, ry: 108, kind: "nook" },
+    { id: "nI", x: 3740, y: 1460, rx: 112, ry: 102, kind: "nook" },
+    { id: "nJ", x: 1820, y: 940,  rx: 105, ry: 95,  kind: "nook" },
+    { id: "nK", x: 2660, y: 1840, rx: 108, ry: 98,  kind: "nook" }
   ];
 
-  const FOREST_ROWS = FOREST_GRID.length;
-  const FOREST_COLS = FOREST_GRID[0].length;
-  const FOREST_W = FOREST_COLS * TILE;
-  const FOREST_H = FOREST_ROWS * TILE;
+  // Kręte ścieżki (start, punkt kontrolny krzywej, koniec, półszerokość — zróżnicowana szerokość i łuki!)
+  const FOREST_TRAIL_DEFS = [
+    ["start",     [820, 320],   "clearing1", 72],
+    ["start",     [340, 860],   "nA",        64],
+    ["clearing1", [1580, 340],  "nB",        66],
+    ["clearing1", [1220, 1020], "nD",        68],
+    ["nA",        [1040, 1180], "nD",        62],
+    ["nA",        [360, 1520],  "nF",        64],
+    ["nF",        [660, 2240],  "clearing3", 68],
+    ["nD",        [1420, 1780], "clearing3", 62],
+    ["nB",        [2540, 410],  "nC",        64],
+    ["nB",        [1920, 690],  "nJ",        62],
+    ["nJ",        [1960, 1280], "center",    68],
+    ["nD",        [1840, 1520], "center",    66],
+    ["nC",        [3180, 420],  "clearing2", 68],
+    ["nC",        [3120, 960],  "nE",        64],
+    ["clearing2", [4020, 1020], "nI",        64],
+    ["nE",        [3460, 1240], "nI",        62],
+    ["center",    [2690, 1220], "nE",        68],
+    ["center",    [2380, 1740], "nK",        66],
+    ["clearing3", [1660, 2440], "nG",        68],
+    ["nG",        [2440, 2140], "nK",        62],
+    ["nG",        [2680, 2320], "nH",        64],
+    ["nK",        [2890, 1880], "nH",        62],
+    ["nE",        [3240, 1680], "nH",        64],
+    ["nH",        [3420, 2280], "grandma",   74],
+    ["nI",        [4060, 1880], "grandma",   66]
+  ];
 
-  let forestState = null;
+  // Chatka Babci (stała pozycja w najdalszym punkcie lasu + solidny kolider ścian)
+  const FOREST_COTTAGE = { x: 3930, y: 2210 };
+  const FOREST_COTTAGE_COLLIDER = {
+    x: FOREST_COTTAGE.x - 94,
+    y: FOREST_COTTAGE.y - 126,
+    w: 188,
+    h: 96
+  };
 
-  function tileCenter(col, row) {
-    return { x: col * TILE + TILE / 2, y: row * TILE + TILE / 2 };
+  // Szum organiczny 2D (bez migania, nadaje nieregularne krawędzie ścieżek i polan)
+  function hash2D(ix, iy) {
+    let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263);
+    n = (n ^ (n >>> 13)) * 1274126177;
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
   }
 
-  function isForestWalkable(px, py) {
-    const col = Math.floor(px / TILE);
-    const row = Math.floor(py / TILE);
-    if (row < 0 || row >= FOREST_ROWS || col < 0 || col >= FOREST_COLS) return false;
-    return FOREST_GRID[row][col] !== "#";
+  function forestNoise2D(x, y) {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const fx = x - ix;
+    const fy = y - iy;
+    const u = fx * fx * (3 - 2 * fx);
+    const v = fy * fy * (3 - 2 * fy);
+    const a = hash2D(ix, iy);
+    const b = hash2D(ix + 1, iy);
+    const c = hash2D(ix, iy + 1);
+    const d = hash2D(ix + 1, iy + 1);
+    const val = a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+    return val * 2 - 1; // [-1, 1]
+  }
+
+  function distToSegment(px, py, x1, y1, x2, y2) {
+    const vx = x2 - x1;
+    const vy = y2 - y1;
+    const len2 = vx * vx + vy * vy;
+    if (len2 < 0.0001) return Math.hypot(px - x1, py - y1);
+    const t = Math.max(0, Math.min(1, ((px - x1) * vx + (py - y1) * vy) / len2));
+    return Math.hypot(px - (x1 + vx * t), py - (y1 + vy * t));
+  }
+
+  // Próbkowanie krzywych ścieżek na gęste polilinie
+  const forestTrails = [];
+  const forestTrailSegments = [];
+  for (const [fromKey, ctrl, toKey, hw] of FOREST_TRAIL_DEFS) {
+    const p0 = FOREST_NODES[fromKey];
+    const p2 = FOREST_NODES[toKey];
+    const p1 = { x: ctrl[0], y: ctrl[1] };
+    const steps = 18;
+    const pts = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const it = 1 - t;
+      const x = it * it * p0.x + 2 * it * t * p1.x + t * t * p2.x;
+      const y = it * it * p0.y + 2 * it * t * p1.y + t * t * p2.y;
+      pts.push({ x, y });
+    }
+    forestTrails.push({ pts, hw });
+    for (let i = 0; i < pts.length - 1; i++) {
+      forestTrailSegments.push({
+        x1: pts[i].x,
+        y1: pts[i].y,
+        x2: pts[i + 1].x,
+        y2: pts[i + 1].y,
+        hw
+      });
+    }
+  }
+
+  // Odległość ze znakiem do przestrzeni przechodniej (< 0 = ścieżka/polana, > 0 = gęsty las)
+  function forestSignedDist(x, y) {
+    let minD = Infinity;
+    for (const g of FOREST_GLADES) {
+      const nd = Math.hypot((x - g.x) / g.rx, (y - g.y) / g.ry) - 1;
+      const d = nd * Math.min(g.rx, g.ry);
+      if (d < minD) minD = d;
+    }
+    for (const s of forestTrailSegments) {
+      const d = distToSegment(x, y, s.x1, s.y1, s.x2, s.y2) - s.hw;
+      if (d < minD) minD = d;
+    }
+    const wobble =
+      forestNoise2D(x * 0.0075, y * 0.0075) * 24 +
+      forestNoise2D(x * 0.019, y * 0.019) * 10;
+    return minD + wobble;
+  }
+
+  // Pre-renderowane, wysokoszczegółowe sprite'y pixel-art drzew, krzewów, pniaków, głazów i sałaty
+  function buildForestSprites() {
+    const OUT = "#09110d";
+
+    // Pomocnik rysujący nieregularną kępę liści z ditherowaniem na siatce pikseli
+    function paintLeafBlob(api, cx, cy, rx, ry, col, seed = 1) {
+      const x0 = Math.floor(cx - rx - 1);
+      const x1 = Math.ceil(cx + rx + 1);
+      const y0 = Math.floor(cy - ry - 1);
+      const y1 = Math.ceil(cy + ry + 1);
+      for (let py = y0; py <= y1; py++) {
+        for (let px = x0; px <= x1; px++) {
+          const nx = (px - cx) / rx;
+          const ny = (py - cy) / ry;
+          const jitter = ((Math.imul(px * 17 + seed * 31, py * 29 + seed * 13) >>> 16) % 100) / 100;
+          if (nx * nx + ny * ny <= 0.88 + jitter * 0.28) {
+            api.setPx(px, py, col);
+          }
+        }
+      }
+    }
+
+    const pinePalettes = [
+      { deep: "#0c1a13", dark: "#12261c", mid: "#1c3b2b", hi: "#28543d", tip: "#387051", bark: "#2b1c15", barkMid: "#3e291f", barkHi: "#54392b", moss: "#2f5737" },
+      { deep: "#0c181c", dark: "#122429", mid: "#1c383d", hi: "#294f54", tip: "#3a6b70", bark: "#281b17", barkMid: "#3b2821", barkHi: "#4f372d", moss: "#2b5245" },
+      { deep: "#111c10", dark: "#1a2b18", mid: "#284223", hi: "#385c30", tip: "#4c7840", bark: "#2e1e15", barkMid: "#422c1f", barkHi: "#593d2b", moss: "#3c6334" }
+    ];
+
+    const pines = pinePalettes.map((pal, variant) => ({
+      anchorX: 58,
+      anchorY: 152,
+      canvas: buildPixelGridSprite(58, 82, (api) => {
+        const { setPx, fillR, ditherR } = api;
+        const shift = variant === 1 ? -1 : variant === 2 ? 1 : 0;
+
+        // Teksturowany pień ze żłobieniami kory i korzeniami + mchem u podstawy
+        fillR(25, 52, 8, 23, pal.bark);
+        fillR(27, 52, 4, 22, pal.barkMid);
+        fillR(28, 55, 2, 18, pal.barkHi);
+        setPx(26, 60, pal.deep); setPx(30, 64, pal.deep); setPx(27, 68, pal.deep);
+        // Rozłożyste korzenie
+        fillR(21, 71, 6, 4, pal.bark); fillR(23, 72, 3, 2, pal.barkMid);
+        fillR(31, 71, 6, 4, pal.bark); fillR(32, 72, 3, 2, pal.barkMid);
+        fillR(20, 74, 3, 2, pal.bark); fillR(35, 74, 3, 2, pal.bark);
+        setPx(24, 73, pal.moss); setPx(25, 72, pal.moss); setPx(32, 73, pal.moss);
+
+        // 5 asymetrycznych, postrzępionych pięter iglastych gałęzi z cieniami i igłami
+        const tiers = [
+          { y: 50, halfW: 22, h: 13 },
+          { y: 39, halfW: 19, h: 12 },
+          { y: 28, halfW: 15, h: 12 },
+          { y: 18, halfW: 11, h: 11 },
+          { y: 8,  halfW: 7,  h: 11 }
+        ];
+        tiers.forEach((tier, ti) => {
+          const cx = 29 + (ti % 2 === 0 ? shift : -shift);
+          for (let dy = 0; dy < tier.h; dy++) {
+            const frac = dy / Math.max(1, tier.h - 1);
+            const wRow = Math.max(2, Math.round(tier.halfW * (0.35 + frac * 0.65)));
+            for (let dx = -wRow; dx <= wRow; dx++) {
+              // Postrzępiona dolna krawędź gałązek
+              const jag = ((Math.abs(dx * 5 + ti * 7 + variant * 3)) % 3 === 0) ? 1 : 0;
+              if (dy === tier.h - 1 && jag === 0 && Math.abs(dx) > 2) continue;
+              const px = cx + dx;
+              const py = tier.y + dy;
+              let col = pal.mid;
+              if (dy >= tier.h - 3 || dx > wRow - 3) col = pal.dark;
+              if (dy >= tier.h - 2 && Math.abs(dx) < wRow - 2 && (px + py) % 2 === 0) col = pal.deep;
+              if (dy <= Math.floor(tier.h * 0.48) && dx < Math.floor(wRow * 0.55) && dx > -wRow + 2) col = pal.hi;
+              if (dy <= Math.floor(tier.h * 0.28) && dx < Math.floor(wRow * 0.25) && dx > -Math.floor(wRow * 0.55) && (px + py) % 2 === 0) col = pal.tip;
+              setPx(px, py, col);
+            }
+          }
+          // Zwisające kiście igieł na końcach gałęzi
+          setPx(cx - tier.halfW + 1, tier.y + tier.h, pal.dark);
+          setPx(cx + tier.halfW - 1, tier.y + tier.h, pal.deep);
+          if (tier.halfW > 12) {
+            setPx(cx - Math.floor(tier.halfW * 0.45), tier.y + tier.h, pal.dark);
+            setPx(cx + Math.floor(tier.halfW * 0.45), tier.y + tier.h, pal.dark);
+          }
+        });
+        // Smukły czubek
+        fillR(28, 3, 2, 6, pal.mid);
+        setPx(28, 4, pal.hi); setPx(28, 2, pal.tip);
+        ditherR(25, 58, 8, 2, pal.deep, pal.dark);
+      }, OUT, 2)
+    }));
+
+    const oakPalettes = [
+      { deep: "#0e1c13", dark: "#162b1d", mid: "#22422b", hi: "#315e3c", tip: "#447a4f", bark: "#2c1c15", barkMid: "#422b20", barkHi: "#593b2c", moss: "#345e38" },
+      { deep: "#151d10", dark: "#202e17", mid: "#314722", hi: "#466330", tip: "#5e8040", bark: "#301f17", barkMid: "#472f22", barkHi: "#5e402e", moss: "#426932" },
+      { deep: "#0e1a1a", dark: "#172b2a", mid: "#234240", hi: "#325c59", tip: "#467a75", bark: "#291c18", barkMid: "#3d2a23", barkHi: "#523a31", moss: "#2f5e53" }
+    ];
+
+    const oaks = oakPalettes.map((pal, variant) => ({
+      anchorX: 68,
+      anchorY: 148,
+      canvas: buildPixelGridSprite(68, 80, (api) => {
+        const { setPx, fillR } = api;
+        const off = variant === 1 ? 2 : variant === 2 ? -2 : 0;
+
+        // Gruby, sękaty pień z dziuplą, fakturą kory i rozłożystymi korzeniami
+        fillR(28, 44, 12, 27, pal.bark);
+        fillR(30, 44, 6, 26, pal.barkMid);
+        fillR(31, 46, 3, 23, pal.barkHi);
+        // Rozwidlone konary wchodzące w koronę
+        fillR(23, 41, 7, 5, pal.bark); fillR(38, 42, 7, 5, pal.bark);
+        // Żłobienia kory i ciemna dziupla
+        fillR(33, 55, 3, 4, "#120a09"); setPx(34, 56, "#1f1210");
+        fillR(29, 50, 1, 9, "#1c110d"); fillR(37, 49, 1, 11, "#1c110d");
+        // Sękate korzenie z mchem
+        fillR(21, 68, 9, 5, pal.bark); fillR(23, 69, 5, 2, pal.barkMid);
+        fillR(38, 68, 9, 5, pal.bark); fillR(40, 69, 5, 2, pal.barkMid);
+        fillR(18, 71, 5, 3, pal.bark); fillR(45, 71, 5, 3, pal.bark);
+        fillR(27, 70, 5, 3, pal.moss); fillR(38, 67, 4, 2, pal.moss);
+
+        // Wielokępowata, organiczna korona liściasta (bez prostokątnych krawędzi!)
+        const seed = variant * 17 + 5;
+        paintLeafBlob(api, 34, 34, 25, 16, pal.deep, seed);
+        paintLeafBlob(api, 19, 32, 14, 12, pal.dark, seed + 1);
+        paintLeafBlob(api, 49, 33, 14, 12, pal.dark, seed + 2);
+        paintLeafBlob(api, 34 + off, 21, 20, 14, pal.dark, seed + 3);
+        paintLeafBlob(api, 23, 25, 14, 11, pal.mid, seed + 4);
+        paintLeafBlob(api, 45, 26, 13, 11, pal.mid, seed + 5);
+        paintLeafBlob(api, 34 + off, 18, 16, 11, pal.mid, seed + 6);
+        // Oświetlone górne pęki liści
+        paintLeafBlob(api, 21, 21, 9, 6, pal.hi, seed + 7);
+        paintLeafBlob(api, 33 + off, 13, 11, 6, pal.hi, seed + 8);
+        paintLeafBlob(api, 44, 21, 8, 6, pal.hi, seed + 9);
+        // Refleksy i drobne pojedyncze listki na wierzchu
+        paintLeafBlob(api, 30 + off, 11, 6, 3, pal.tip, seed + 10);
+        paintLeafBlob(api, 19, 19, 5, 3, pal.tip, seed + 11);
+        paintLeafBlob(api, 43, 19, 4, 3, pal.tip, seed + 12);
+        // Głębokie kieszenie cienia w koronie dla plastyki 3D
+        paintLeafBlob(api, 28, 36, 5, 3, pal.deep, seed + 13);
+        paintLeafBlob(api, 41, 35, 5, 3, pal.deep, seed + 14);
+      }, OUT, 2)
+    }));
+
+    const birchPalettes = [
+      { deep: "#1b2414", dark: "#2a381e", mid: "#3f542c", hi: "#59733c", tip: "#789652", bark: "#7a746c", barkHi: "#b3aca2", barkLight: "#d4cec4", mark: "#2b2624" },
+      { deep: "#291e14", dark: "#402d1b", mid: "#5e4326", hi: "#825d32", tip: "#a87b44", bark: "#736d66", barkHi: "#a8a299", barkLight: "#ccc6bc", mark: "#292523" },
+      { deep: "#1c2620", dark: "#2b3d32", mid: "#405c4a", hi: "#597d65", tip: "#76a184", bark: "#7d776f", barkHi: "#b8b1a7", barkLight: "#d9d2c7", mark: "#2e2a28" }
+    ];
+
+    const birches = birchPalettes.map((pal, variant) => ({
+      anchorX: 52,
+      anchorY: 144,
+      canvas: buildPixelGridSprite(52, 78, (api) => {
+        const { setPx, fillR } = api;
+        const lean = variant === 1 ? 1 : variant === 2 ? -1 : 0;
+        // Smukły, lekko wygięty biały pień brzozowy z poziomymi prążkami kory
+        for (let y = 36; y <= 70; y++) {
+          const bend = Math.round(lean * ((70 - y) / 20));
+          fillR(23 + bend, y, 6, 1, pal.bark);
+          fillR(24 + bend, y, 3, 1, pal.barkHi);
+          setPx(25 + bend, y, pal.barkLight);
+        }
+        // Ciemne prążki kory brzozowej i korzenie
+        fillR(24, 42, 4, 1, pal.mark); fillR(23, 47, 3, 1, pal.mark);
+        fillR(25, 53, 4, 1, pal.mark); fillR(23, 59, 4, 1, pal.mark);
+        fillR(25, 65, 3, 1, pal.mark);
+        fillR(20, 69, 4, 3, pal.bark); fillR(28, 69, 4, 3, pal.bark);
+        // Rozwidlone gałązki prześwitujące pod koroną
+        fillR(20, 35, 3, 4, pal.bark); fillR(29, 34, 3, 4, pal.bark);
+
+        // Ażurowa, lekka korona z wielu drobnych kępek liści
+        const seed = variant * 23 + 11;
+        paintLeafBlob(api, 26 + lean, 28, 17, 12, pal.deep, seed);
+        paintLeafBlob(api, 18, 25, 10, 9, pal.dark, seed + 1);
+        paintLeafBlob(api, 34, 26, 10, 9, pal.dark, seed + 2);
+        paintLeafBlob(api, 26 + lean, 16, 14, 11, pal.dark, seed + 3);
+        paintLeafBlob(api, 20, 22, 9, 7, pal.mid, seed + 4);
+        paintLeafBlob(api, 32, 23, 8, 7, pal.mid, seed + 5);
+        paintLeafBlob(api, 26 + lean, 14, 11, 8, pal.mid, seed + 6);
+        paintLeafBlob(api, 22, 13, 6, 5, pal.hi, seed + 7);
+        paintLeafBlob(api, 31, 18, 6, 4, pal.hi, seed + 8);
+        paintLeafBlob(api, 24, 10, 5, 3, pal.tip, seed + 9);
+        paintLeafBlob(api, 18, 20, 4, 2, pal.tip, seed + 10);
+      }, OUT, 2)
+    }));
+
+    const bushes = [
+      { deep: "#0c1a12", dark: "#13291c", mid: "#1f422d", hi: "#2f6142", tip: "#428058", berry: "#a83244", berryHi: "#e66577" },
+      { deep: "#131c10", dark: "#1e2e19", mid: "#2e4726", hi: "#436636", tip: "#5c854a", berry: "#d9c582", berryHi: "#f5e9ba" },
+      { deep: "#0f1c1a", dark: "#182e2a", mid: "#254740", hi: "#36665c", tip: "#4b8578", berry: null, berryHi: null }
+    ].map((pal, idx) => ({
+      anchorX: 38,
+      anchorY: 50,
+      canvas: buildPixelGridSprite(38, 30, (api) => {
+        const { setPx } = api;
+        paintLeafBlob(api, 19, 17, 15, 9, pal.deep, idx * 9 + 1);
+        paintLeafBlob(api, 12, 16, 9, 7, pal.dark, idx * 9 + 2);
+        paintLeafBlob(api, 26, 17, 9, 7, pal.dark, idx * 9 + 3);
+        paintLeafBlob(api, 19, 12, 11, 7, pal.mid, idx * 9 + 4);
+        paintLeafBlob(api, 12, 14, 7, 5, pal.mid, idx * 9 + 5);
+        paintLeafBlob(api, 26, 15, 7, 5, pal.mid, idx * 9 + 6);
+        paintLeafBlob(api, 17, 10, 6, 4, pal.hi, idx * 9 + 7);
+        paintLeafBlob(api, 25, 13, 5, 3, pal.hi, idx * 9 + 8);
+        paintLeafBlob(api, 16, 9, 3, 2, pal.tip, idx * 9 + 9);
+        if (pal.berry) {
+          const pts = [[11, 15], [16, 13], [22, 16], [27, 14], [19, 10]];
+          for (const [bx, by] of pts) {
+            setPx(bx, by, pal.berry);
+            setPx(bx, by - 1, pal.berryHi);
+          }
+        }
+      }, OUT, 2)
+    }));
+
+    // Szczegółowy omszały pniak z słojami i muchomorami + omszały głaz leśny
+    const stump = {
+      anchorX: 32,
+      anchorY: 42,
+      canvas: buildPixelGridSprite(32, 26, ({ setPx, fillR }) => {
+        fillR(8, 11, 16, 11, "#2b1c15");
+        fillR(10, 11, 8, 10, "#402a20");
+        fillR(11, 12, 3, 8, "#573a2c");
+        fillR(5, 19, 5, 3, "#2b1c15"); fillR(22, 19, 5, 3, "#2b1c15");
+        // Słoje na ściętym wierzchu pniaka
+        fillR(8, 8, 16, 5, "#6b4d38");
+        fillR(9, 9, 14, 3, "#876349");
+        fillR(11, 10, 10, 1, "#a67d5d");
+        fillR(14, 10, 4, 1, "#6b4d38");
+        // Mech i kępka czerwonych muchomorów
+        fillR(7, 17, 6, 4, "#294f2d"); fillR(8, 17, 4, 2, "#3f7543");
+        fillR(20, 15, 5, 4, "#294f2d"); fillR(21, 15, 3, 2, "#3f7543");
+        // Dwa grzybki u stóp pniaka
+        fillR(24, 18, 2, 4, "#ebe2cf");
+        fillR(22, 16, 6, 3, "#b8323e");
+        setPx(23, 17, "#f5eee0"); setPx(26, 17, "#f5eee0");
+        fillR(6, 20, 2, 2, "#e0d6c1");
+        fillR(5, 19, 4, 2, "#c98b44");
+      }, OUT, 2)
+    };
+
+    const rock = {
+      anchorX: 32,
+      anchorY: 40,
+      canvas: buildPixelGridSprite(32, 24, ({ setPx, fillR }) => {
+        fillR(6, 11, 20, 10, "#2f333b");
+        fillR(9, 7, 14, 12, "#414752");
+        fillR(11, 8, 9, 6, "#58606e");
+        fillR(12, 8, 5, 3, "#707a8a");
+        // Pęknięcie i kępka mchu na skale
+        fillR(17, 11, 1, 5, "#23262e"); fillR(18, 15, 2, 1, "#23262e");
+        fillR(8, 9, 6, 3, "#2b5230"); fillR(9, 9, 4, 2, "#417847");
+        setPx(22, 16, "#2b5230"); setPx(23, 15, "#417847");
+      }, OUT, 2)
+    };
+
+    // Szczegółowa dzika Sałata leżąca przy ścieżkach (zaokrąglona rozeta spójna z ikoną!)
+    const lettuce = buildPixelGridSprite(22, 18, (api) => {
+      const { setPx } = api;
+      paintLeafBlob(api, 11, 10, 7.5, 5.5, "#24592d", 31);
+      paintLeafBlob(api, 7, 10, 4.5, 4, "#2f7539", 32);
+      paintLeafBlob(api, 15, 10, 4.5, 4, "#2f7539", 33);
+      paintLeafBlob(api, 11, 8, 6, 4.8, "#419946", 34);
+      paintLeafBlob(api, 11, 8.5, 4.5, 3.6, "#60bf58", 35);
+      paintLeafBlob(api, 11, 8.5, 2.8, 2.2, "#8ee07b", 36);
+      setPx(10, 8, "#c4f5ab"); setPx(11, 8, "#eefce3");
+      setPx(6, 10, "#204d28"); setPx(16, 10, "#204d28");
+      setPx(10, 13, "#d8ebcb"); setPx(12, 13, "#d8ebcb");
+    }, OUT, 2);
+
+    return { pines, oaks, birches, bushes, stump, rock, lettuce };
+  }
+
+  // Generowanie naturalnego rozłożenia drzew (Poisson-Disc + wypełnienie krawędzi krzewami)
+  const TREE_CELL = 256;
+  const TREE_GRID_COLS = Math.ceil(FOREST_W / TREE_CELL);
+  const TREE_GRID_ROWS = Math.ceil(FOREST_H / TREE_CELL);
+
+  function buildOrganicForestWorld() {
+    const rng = createRng(0xf02e5726);
+    const spritesSet = buildForestSprites();
+    const trees = [];
+    const grid = Array.from({ length: TREE_GRID_COLS * TREE_GRID_ROWS }, () => []);
+
+    function addTree(tree) {
+      trees.push(tree);
+      const gx = Math.max(0, Math.min(TREE_GRID_COLS - 1, Math.floor(tree.x / TREE_CELL)));
+      const gy = Math.max(0, Math.min(TREE_GRID_ROWS - 1, Math.floor(tree.y / TREE_CELL)));
+      grid[gy * TREE_GRID_COLS + gx].push(tree);
+    }
+
+    function hasTreeCloserThan(x, y, minDist) {
+      const rCells = Math.ceil(minDist / TREE_CELL);
+      const gx = Math.floor(x / TREE_CELL);
+      const gy = Math.floor(y / TREE_CELL);
+      const minD2 = minDist * minDist;
+      for (let cy = Math.max(0, gy - rCells); cy <= Math.min(TREE_GRID_ROWS - 1, gy + rCells); cy++) {
+        for (let cx = Math.max(0, gx - rCells); cx <= Math.min(TREE_GRID_COLS - 1, gx + rCells); cx++) {
+          for (const t of grid[cy * TREE_GRID_COLS + cx]) {
+            const dx = t.x - x;
+            const dy = t.y - y;
+            if (dx * dx + dy * dy < minD2) return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    function overlapsCottageZone(x, y, pad = 42) {
+      return (
+        x > FOREST_COTTAGE_COLLIDER.x - pad &&
+        x < FOREST_COTTAGE_COLLIDER.x + FOREST_COTTAGE_COLLIDER.w + pad &&
+        y > FOREST_COTTAGE_COLLIDER.y - pad - 40 &&
+        y < FOREST_COTTAGE_COLLIDER.y + FOREST_COTTAGE_COLLIDER.h + pad + 50
+      );
+    }
+
+    function pickCanopyTree(x, y, rngLocal) {
+      const roll = rngLocal();
+      let sprite;
+      let baseR;
+      if (roll < 0.46) {
+        sprite = spritesSet.pines[Math.floor(rngLocal() * spritesSet.pines.length)];
+        baseR = 23;
+      } else if (roll < 0.84) {
+        sprite = spritesSet.oaks[Math.floor(rngLocal() * spritesSet.oaks.length)];
+        baseR = 26;
+      } else {
+        sprite = spritesSet.birches[Math.floor(rngLocal() * spritesSet.birches.length)];
+        baseR = 20;
+      }
+      const scale = 0.84 + rngLocal() * 0.4;
+      return {
+        x,
+        y,
+        r: Math.round(baseR * scale),
+        scale,
+        flip: rngLocal() < 0.5,
+        sprite
+      };
+    }
+
+    // 1. Przebieg główny: próbkowanie Bridsona (Poisson-Disc) — zero siatki, skośne, organiczne rozłożenie!
+    const minDist = 66;
+    const pCell = minDist / Math.SQRT2;
+    const pCols = Math.ceil(FOREST_W / pCell);
+    const pRows = Math.ceil(FOREST_H / pCell);
+    const pGrid = new Int32Array(pCols * pRows).fill(-1);
+    const samples = [];
+    const active = [];
+
+    function insertSample(x, y) {
+      const idx = samples.length;
+      samples.push({ x, y });
+      active.push(idx);
+      const gx = Math.floor(x / pCell);
+      const gy = Math.floor(y / pCell);
+      pGrid[gy * pCols + gx] = idx;
+    }
+
+    insertSample(100 + rng() * 80, 100 + rng() * 80);
+    while (active.length > 0) {
+      const aIdx = Math.floor(rng() * active.length);
+      const base = samples[active[aIdx]];
+      let found = false;
+      for (let k = 0; k < 24; k++) {
+        const angle = rng() * Math.PI * 2;
+        const dist = minDist * (1 + rng());
+        const nx = base.x + Math.cos(angle) * dist;
+        const ny = base.y + Math.sin(angle) * dist;
+        if (nx < 26 || nx >= FOREST_W - 26 || ny < 26 || ny >= FOREST_H - 26) continue;
+        const gx = Math.floor(nx / pCell);
+        const gy = Math.floor(ny / pCell);
+        let ok = true;
+        for (let cy = Math.max(0, gy - 2); cy <= Math.min(pRows - 1, gy + 2) && ok; cy++) {
+          for (let cx = Math.max(0, gx - 2); cx <= Math.min(pCols - 1, gx + 2); cx++) {
+            const sIdx = pGrid[cy * pCols + cx];
+            if (sIdx !== -1) {
+              const s = samples[sIdx];
+              const dx = s.x - nx;
+              const dy = s.y - ny;
+              if (dx * dx + dy * dy < minDist * minDist) {
+                ok = false;
+                break;
+              }
+            }
+          }
+        }
+        if (ok) {
+          insertSample(nx, ny);
+          found = true;
+          break;
+        }
+      }
+      if (!found) {
+        active[aIdx] = active[active.length - 1];
+        active.pop();
+      }
+    }
+
+    for (const pt of samples) {
+      if (overlapsCottageZone(pt.x, pt.y)) continue;
+      const sd = forestSignedDist(pt.x, pt.y);
+      if (sd > 10) {
+        addTree(pickCanopyTree(pt.x, pt.y, rng));
+      }
+    }
+
+    // 2. Drugi przebieg przy krawędziach lasu: systematyczne, lecz nieregularnie rozrzucone krzewy,
+    //    młode drzewka i pniaki w lukach brzegowych (domykają naturalną ścianę lasu bez efektu siatki)
+    const edgeStep = 34;
+    for (let gy = 40; gy < FOREST_H - 40; gy += edgeStep) {
+      for (let gx = 40; gx < FOREST_W - 40; gx += edgeStep) {
+        const x = gx + (rng() - 0.5) * 24;
+        const y = gy + (rng() - 0.5) * 24;
+        if (x < 32 || x > FOREST_W - 32 || y < 32 || y > FOREST_H - 32) continue;
+        if (overlapsCottageZone(x, y, 36)) continue;
+        const sd = forestSignedDist(x, y);
+        if (sd < 6 || sd > 88) continue;
+        if (hasTreeCloserThan(x, y, 33)) continue;
+
+        const roll = rng();
+        if (roll < 0.54) {
+          const sprite = spritesSet.bushes[Math.floor(rng() * spritesSet.bushes.length)];
+          const scale = 0.9 + rng() * 0.35;
+          addTree({ x, y, r: Math.round(21 * scale), scale, flip: rng() < 0.5, sprite });
+        } else if (roll < 0.86) {
+          const t = pickCanopyTree(x, y, rng);
+          t.scale *= 0.85;
+          t.r = Math.max(20, Math.round(t.r * 0.88));
+          addTree(t);
+        } else if (roll < 0.94) {
+          const scale = 0.92 + rng() * 0.22;
+          addTree({ x, y, r: 20, scale, flip: rng() < 0.5, sprite: spritesSet.stump });
+        } else {
+          const scale = 0.9 + rng() * 0.26;
+          addTree({ x, y, r: 20, scale, flip: rng() < 0.5, sprite: spritesSet.rock });
+        }
+      }
+    }
+
+    // 3. Pojedyncze, luźno rozrzucone drzewa / pniaki / krzewy w szerokich miejscach i przy skrajach polan
+    //    (nadają naturalną głębię — gracz omija je czasem po skosie zamiast iść po idealnie pustym tunelu)
+    const protectedPoints = [
+      ...Object.values(FOREST_NODES),
+      { x: FOREST_COTTAGE.x, y: FOREST_COTTAGE.y + 42 }
+    ];
+    function nearProtected(x, y, minR) {
+      for (const p of protectedPoints) {
+        if (Math.hypot(x - p.x, y - p.y) < minR) return true;
+      }
+      return false;
+    }
+
+    const accentClearings = FOREST_GLADES.filter((g) => g.kind === "clearing");
+    for (const g of accentClearings) {
+      let placed = 0;
+      for (let attempt = 0; attempt < 60 && placed < 3; attempt++) {
+        const ang = rng() * Math.PI * 2;
+        const rad = 0.56 + rng() * 0.28;
+        const ax = g.x + Math.cos(ang) * g.rx * rad;
+        const ay = g.y + Math.sin(ang) * g.ry * rad;
+        let nearTrail = false;
+        for (const s of forestTrailSegments) {
+          if (distToSegment(ax, ay, s.x1, s.y1, s.x2, s.y2) < s.hw + 22) {
+            nearTrail = true;
+            break;
+          }
+        }
+        if (nearTrail || nearProtected(ax, ay, 110) || hasTreeCloserThan(ax, ay, 92)) continue;
+        if (placed === 0) {
+          addTree({ x: ax, y: ay, r: 17, scale: 1.0, flip: rng() < 0.5, sprite: spritesSet.stump });
+        } else if (placed === 1) {
+          const t = pickCanopyTree(ax, ay, rng);
+          t.scale = 0.85;
+          t.r = 19;
+          addTree(t);
+        } else {
+          const sprite = spritesSet.bushes[Math.floor(rng() * spritesSet.bushes.length)];
+          addTree({ x: ax, y: ay, r: 18, scale: 0.95, flip: rng() < 0.5, sprite });
+        }
+        placed++;
+      }
+    }
+
+    // Kilka pojedynczych drzew wysuniętych niesymetrycznie w szersze rozwidlenia i zakola ścieżek
+    for (let attempt = 0; attempt < 420; attempt++) {
+      const x = 220 + rng() * (FOREST_W - 440);
+      const y = 220 + rng() * (FOREST_H - 440);
+      if (overlapsCottageZone(x, y, 70) || nearProtected(x, y, 125)) continue;
+      const sd = forestSignedDist(x, y);
+      if (sd < -16 || sd > 6) continue;
+      // Upewnij się, że nie blokujemy wąskiej ścieżki — wymagamy dużej wolnej przestrzeni obok
+      let minCenterDist = Infinity;
+      for (const s of forestTrailSegments) {
+        const d = distToSegment(x, y, s.x1, s.y1, s.x2, s.y2);
+        if (d < minCenterDist) minCenterDist = d;
+      }
+      if (minCenterDist < 54) continue;
+      if (hasTreeCloserThan(x, y, 115)) continue;
+      const t = pickCanopyTree(x, y, rng);
+      t.scale = 0.8 + rng() * 0.22;
+      t.r = 19;
+      addTree(t);
+    }
+
+    // 4. Pre-render organicznego podłoża lasu (półrozdzielczość 2240x1408 rysowana 2x pixel-art)
+    const gw = FOREST_W / 2;
+    const gh = FOREST_H / 2;
+    const groundCanvas = document.createElement("canvas");
+    groundCanvas.width = gw;
+    groundCanvas.height = gh;
+    const gctx = groundCanvas.getContext("2d");
+    gctx.imageSmoothingEnabled = false;
+
+    // Baza: ciemna leśna ściółka
+    gctx.fillStyle = "#101b14";
+    gctx.fillRect(0, 0, gw, gh);
+
+    // Organiczne plamy mchu w głębi lasu
+    for (let i = 0; i < 1600; i++) {
+      const mx = Math.floor(rng() * gw);
+      const my = Math.floor(rng() * gh);
+      const mw = 8 + Math.floor(rng() * 24);
+      const mh = 6 + Math.floor(rng() * 16);
+      gctx.fillStyle = rng() < 0.5 ? "#142219" : "#18291e";
+      gctx.fillRect(mx, my, mw, mh);
+    }
+
+    // Organiczne polany (z falującym brzegiem zamiast kwadratów)
+    function fillOrganicGlade(glade, scaleR, color) {
+      gctx.fillStyle = color;
+      gctx.beginPath();
+      const segs = 40;
+      for (let i = 0; i <= segs; i++) {
+        const ang = (i / segs) * Math.PI * 2;
+        const bx = glade.x + Math.cos(ang) * glade.rx * scaleR;
+        const by = glade.y + Math.sin(ang) * glade.ry * scaleR;
+        const w = 1 + forestNoise2D(bx * 0.0085, by * 0.0085) * 0.09;
+        const px = (glade.x + Math.cos(ang) * glade.rx * scaleR * w) * 0.5;
+        const py = (glade.y + Math.sin(ang) * glade.ry * scaleR * w) * 0.5;
+        if (i === 0) gctx.moveTo(px, py);
+        else gctx.lineTo(px, py);
+      }
+      gctx.closePath();
+      gctx.fill();
+    }
+
+    for (const g of FOREST_GLADES) {
+      if (g.kind === "clearing") {
+        fillOrganicGlade(g, 1.08, "#1e3021");
+        fillOrganicGlade(g, 0.96, "#283f28");
+        fillOrganicGlade(g, 0.78, "#314d30");
+      } else if (g.kind === "grandma") {
+        fillOrganicGlade(g, 1.06, "#223322");
+        fillOrganicGlade(g, 0.92, "#30432d");
+        fillOrganicGlade(g, 0.72, "#3a4d34");
+      } else if (g.kind === "center") {
+        fillOrganicGlade(g, 1.06, "#252f22");
+        fillOrganicGlade(g, 0.9, "#353328");
+      } else {
+        fillOrganicGlade(g, 1.04, "#27271e");
+        fillOrganicGlade(g, 0.88, "#3a3025");
+      }
+    }
+
+    // Kręte ścieżki leśne (3 warstwy miękkiego przejścia ziemi i ściółki)
+    gctx.lineCap = "round";
+    gctx.lineJoin = "round";
+    const strokeAllTrails = (widthMult, color) => {
+      gctx.strokeStyle = color;
+      for (const tr of forestTrails) {
+        gctx.lineWidth = tr.hw * widthMult;
+        gctx.beginPath();
+        for (let i = 0; i < tr.pts.length; i++) {
+          const px = tr.pts[i].x * 0.5;
+          const py = tr.pts[i].y * 0.5;
+          if (i === 0) gctx.moveTo(px, py);
+          else gctx.lineTo(px, py);
+        }
+        gctx.stroke();
+      }
+    };
+    strokeAllTrails(1.16, "#27261e");
+    strokeAllTrails(0.94, "#3b3025");
+    strokeAllTrails(0.62, "#493b2d");
+
+    // Brukowana dróżka przed drzwiami Chatki Babci + ciepła poświata z okien na trawie
+    gctx.fillStyle = "rgba(245, 200, 105, 0.08)";
+    gctx.fillRect(Math.round((FOREST_COTTAGE.x - 130) * 0.5), Math.round((FOREST_COTTAGE.y - 40) * 0.5), 130, 68);
+    for (let i = 0; i < 18; i++) {
+      const sx = (FOREST_COTTAGE.x - 18 + (rng() - 0.5) * 46) * 0.5;
+      const sy = (FOREST_COTTAGE.y - 16 + i * 10) * 0.5;
+      const sw = 8 + Math.floor(rng() * 6);
+      gctx.fillStyle = "#2b2622";
+      gctx.fillRect(Math.round(sx) - 1, Math.round(sy) - 1, sw + 2, 7);
+      gctx.fillStyle = i % 2 === 0 ? "#635a52" : "#524a43";
+      gctx.fillRect(Math.round(sx), Math.round(sy), sw, 5);
+      gctx.fillStyle = "#7a7066";
+      gctx.fillRect(Math.round(sx) + 1, Math.round(sy), Math.max(2, sw - 2), 1);
+    }
+
+    // Bogate detale podłoża: paprocie, kępki trawy, polne kwiaty, muchomory, korzenie, kamyki i liście
+    for (let i = 0; i < 4800; i++) {
+      const wx = 80 + rng() * (FOREST_W - 160);
+      const wy = 80 + rng() * (FOREST_H - 160);
+      const sd = forestSignedDist(wx, wy);
+      if (sd > 24) continue;
+      const gx = Math.round(wx * 0.5);
+      const gy = Math.round(wy * 0.5);
+
+      let onClearing = false;
+      for (const g of FOREST_GLADES) {
+        if ((g.kind === "clearing" || g.kind === "grandma") && Math.hypot((wx - g.x) / g.rx, (wy - g.y) / g.ry) < 0.94) {
+          onClearing = true;
+          break;
+        }
+      }
+
+      if (onClearing) {
+        const r = rng();
+        if (r < 0.48) {
+          // Źdźbła trawy w kępkach
+          gctx.fillStyle = "#253b24";
+          gctx.fillRect(gx, gy + 1, 5, 2);
+          gctx.fillStyle = r < 0.24 ? "#3f633c" : "#4f7a49";
+          gctx.fillRect(gx, gy - 1, 1, 3);
+          gctx.fillRect(gx + 2, gy - 2, 1, 4);
+          gctx.fillRect(gx + 4, gy - 1, 1, 3);
+        } else if (r < 0.72) {
+          // Drobne leśne kwiaty (stokrotki, dzwonki, jaskry, maki)
+          const fColors = ["#f0e6c2", "#e0be6b", "#8ebae3", "#d65a6c"];
+          gctx.fillStyle = "#274527";
+          gctx.fillRect(gx, gy + 1, 4, 2);
+          gctx.fillStyle = fColors[Math.floor(rng() * fColors.length)];
+          gctx.fillRect(gx + 1, gy, 2, 2);
+          if (rng() < 0.45) gctx.fillRect(gx + 3, gy - 1, 1, 1);
+        } else if (r < 0.9) {
+          // Rozłożysta paproć leśna
+          gctx.fillStyle = "#1c331e";
+          gctx.fillRect(gx - 2, gy, 7, 3);
+          gctx.fillStyle = "#2f5732";
+          gctx.fillRect(gx - 1, gy - 1, 5, 2);
+          gctx.fillRect(gx + 1, gy - 2, 2, 4);
+          gctx.fillStyle = "#467a48";
+          gctx.fillRect(gx, gy - 1, 3, 1);
+        } else {
+          // Miniaturowe grzybki / muchomory
+          gctx.fillStyle = "#e3d9c3";
+          gctx.fillRect(gx + 1, gy + 1, 1, 2);
+          gctx.fillStyle = rng() < 0.5 ? "#bd3a46" : "#c7944c";
+          gctx.fillRect(gx, gy, 3, 1);
+        }
+      } else {
+        const r = rng();
+        if (r < 0.36) {
+          // Kamyczki z cieniem i jasnym błyskiem
+          gctx.fillStyle = "#292018";
+          gctx.fillRect(gx, gy + 1, 4, 2);
+          gctx.fillStyle = r < 0.18 ? "#594b3e" : "#6b5d50";
+          gctx.fillRect(gx, gy, 3, 2);
+          gctx.fillStyle = "#857668";
+          gctx.fillRect(gx, gy, 1, 1);
+        } else if (r < 0.68) {
+          // Opadłe liście jesienne i gałązki
+          gctx.fillStyle = r < 0.48 ? "#6e4629" : r < 0.58 ? "#8c5b32" : "#543a24";
+          gctx.fillRect(gx, gy, 2, 2);
+          if (r > 0.6) gctx.fillRect(gx + 2, gy + 1, 2, 1);
+        } else if (r < 0.88) {
+          // Kępki mchu i drobnej paproci przy krawędzi ścieżki
+          gctx.fillStyle = "#223821";
+          gctx.fillRect(gx, gy, 5, 3);
+          gctx.fillStyle = "#365934";
+          gctx.fillRect(gx + 1, gy, 3, 2);
+        } else {
+          // Wystający korzeń lub sucha gałązka na skraju drogi
+          gctx.fillStyle = "#2e1f17";
+          gctx.fillRect(gx, gy, 6, 2);
+          gctx.fillStyle = "#473124";
+          gctx.fillRect(gx + 1, gy, 4, 1);
+        }
+      }
+    }
+
+    return { trees, grid, groundCanvas, spritesSet };
+  }
+
+  const forestWorld = buildOrganicForestWorld();
+  let forestState = null;
+
+  function queryForestTrees(minX, minY, maxX, maxY) {
+    const c0 = Math.max(0, Math.floor(minX / TREE_CELL));
+    const c1 = Math.min(TREE_GRID_COLS - 1, Math.floor(maxX / TREE_CELL));
+    const r0 = Math.max(0, Math.floor(minY / TREE_CELL));
+    const r1 = Math.min(TREE_GRID_ROWS - 1, Math.floor(maxY / TREE_CELL));
+    const out = [];
+    for (let gy = r0; gy <= r1; gy++) {
+      for (let gx = c0; gx <= c1; gx++) {
+        const bucket = forestWorld.grid[gy * TREE_GRID_COLS + gx];
+        for (let i = 0; i < bucket.length; i++) out.push(bucket[i]);
+      }
+    }
+    return out;
+  }
+
+  // Płynne rozwiązywanie kolizji kołowych z pniami drzew, Chatką Babci i granicami lasu
+  function resolveForestCircle(pos, radius = 15) {
+    pos.x = Math.max(70, Math.min(FOREST_W - 70, pos.x));
+    pos.y = Math.max(70, Math.min(FOREST_H - 70, pos.y));
+
+    const nearby = queryForestTrees(pos.x - 90, pos.y - 90, pos.x + 90, pos.y + 90);
+    for (let iter = 0; iter < 3; iter++) {
+      for (const t of nearby) {
+        const dx = pos.x - t.x;
+        const dy = pos.y - t.y;
+        const minD = radius + t.r;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < minD * minD) {
+          const d = Math.sqrt(d2) || 0.001;
+          const push = minD - d;
+          pos.x += (dx / d) * push;
+          pos.y += (dy / d) * push;
+        }
+      }
+
+      // Kolizja z Chatką Babci (koło vs prostokąt)
+      const c = FOREST_COTTAGE_COLLIDER;
+      const closestX = Math.max(c.x, Math.min(pos.x, c.x + c.w));
+      const closestY = Math.max(c.y, Math.min(pos.y, c.y + c.h));
+      const cdx = pos.x - closestX;
+      const cdy = pos.y - closestY;
+      const cd2 = cdx * cdx + cdy * cdy;
+      if (cd2 < radius * radius) {
+        if (cd2 > 0.0001) {
+          const cd = Math.sqrt(cd2);
+          pos.x += (cdx / cd) * (radius - cd);
+          pos.y += (cdy / cd) * (radius - cd);
+        } else {
+          pos.y = c.y + c.h + radius;
+        }
+      }
+
+      // Gęste poszycie leśne — uniemożliwia przeciśnięcie się głęboko poza ścieżki między pniami
+      const sd = forestSignedDist(pos.x, pos.y);
+      if (sd > 14) {
+        const eps = 6;
+        const gx = forestSignedDist(pos.x + eps, pos.y) - forestSignedDist(pos.x - eps, pos.y);
+        const gy = forestSignedDist(pos.x, pos.y + eps) - forestSignedDist(pos.x, pos.y - eps);
+        const glen = Math.hypot(gx, gy) || 1;
+        const push = sd - 14;
+        pos.x -= (gx / glen) * push;
+        pos.y -= (gy / glen) * push;
+      }
+    }
   }
 
   function enterForest() {
@@ -879,69 +3143,47 @@
     modalOpen = false;
     activeBubble = null;
 
-    // Losowe punkty dla Myśliwego i Wilka (na ścieżkach przed środkiem labiryntu)
+    // Losowe punkty dla Myśliwego i Wilka na krętych ścieżkach lasu
     const hunterSpots = [
-      tileCenter(12, 2),
-      tileCenter(3, 6),
-      tileCenter(14, 4),
-      tileCenter(21, 6)
+      { ...FOREST_NODES.nB },
+      { ...FOREST_NODES.nA },
+      { ...FOREST_NODES.nJ },
+      { ...FOREST_NODES.nC }
     ];
     const wolfSpots = [
-      tileCenter(19, 8),
-      tileCenter(11, 10),
-      tileCenter(23, 12),
-      tileCenter(13, 14)
+      { ...FOREST_NODES.nD },
+      { ...FOREST_NODES.nE },
+      { ...FOREST_NODES.nK },
+      { ...FOREST_NODES.nG }
     ];
 
     const hPos = hunterSpots[Math.floor(Math.random() * hunterSpots.length)];
     const wPos = wolfSpots[Math.floor(Math.random() * wolfSpots.length)];
-    const kPos = tileCenter(17, 11); // Środek labiryntu
-    const bPos = tileCenter(31, 19); // Najdalszy punkt (Chatka Babci)
+    const kPos = { ...FOREST_NODES.center }; // Środek lasu
+    const bPos = { x: FOREST_COTTAGE.x, y: FOREST_COTTAGE.y + 42 }; // Babcia przed drzwiami chatki
 
-    // Sałata respi się przy ścieżkach w 4 miejscach
-    const lettuces = [
-      { ...tileCenter(3, 4), taken: false },
-      { ...tileCenter(12, 8), taken: false },
-      { ...tileCenter(22, 2), taken: false },
-      { ...tileCenter(5, 14), taken: false }
-    ];
+    // 4 Sałaty rozmieszczone bezpośrednio na krętych ścieżkach lasu
+    const lettuceTrailIndices = [1, 9, 12, 6];
+    const lettuces = lettuceTrailIndices.map((idx) => {
+      const pts = forestTrails[idx].pts;
+      const mid = pts[Math.floor(pts.length / 2)];
+      return { x: Math.round(mid.x), y: Math.round(mid.y), taken: false };
+    });
 
-    // Zając Patrik respi się na KAŻDEJ z 3 polan i ucieka przed graczem
-    const rabbits = [
-      {
-        id: "r1",
-        clearing: "1",
-        x: tileCenter(7, 3).x,
-        y: tileCenter(7, 3).y,
-        minX: 6 * TILE + 26,
-        maxX: 10 * TILE - 26,
-        minY: 2 * TILE + 26,
-        maxY: 6 * TILE - 26,
-        caught: false
-      },
-      {
-        id: "r2",
-        clearing: "2",
-        x: tileCenter(29, 4).x,
-        y: tileCenter(29, 4).y,
-        minX: 28 * TILE + 26,
-        maxX: 32 * TILE - 26,
-        minY: 3 * TILE + 26,
-        maxY: 7 * TILE - 26,
-        caught: false
-      },
-      {
-        id: "r3",
-        clearing: "3",
-        x: tileCenter(8, 17).x,
-        y: tileCenter(8, 17).y,
-        minX: 7 * TILE + 26,
-        maxX: 11 * TILE - 26,
-        minY: 16 * TILE + 26,
-        maxY: 20 * TILE - 26,
-        caught: false
-      }
-    ];
+    // Zając Patrik na KAŻDEJ z 3 organicznych polan — ucieka w obrębie polany i omija drzewa
+    const clearingGlades = FOREST_GLADES.filter((g) => g.kind === "clearing");
+    const rabbits = clearingGlades.map((g, idx) => ({
+      id: `r${idx + 1}`,
+      clearing: String(idx + 1),
+      cx: g.x,
+      cy: g.y,
+      rx: g.rx - 44,
+      ry: g.ry - 44,
+      x: g.x + (idx === 1 ? -20 : 18),
+      y: g.y + 10,
+      facing: 1,
+      caught: false
+    }));
 
     forestState = {
       lettuceCount: 0,
@@ -956,14 +3198,19 @@
       wolf: { x: wPos.x, y: wPos.y, active: true, invite: "Grrr... podejdź bliżej, nieznajomy." },
       kapturek: { x: kPos.x, y: kPos.y, active: true, invite: "Zgubiłam się w lesie! Pomożesz mi?" },
       grandma: { x: bPos.x, y: bPos.y },
+      followers: {
+        wolf: { active: false, x: 0, y: 0, facing: -1 },
+        kapturek: { active: false, x: 0, y: 0, facing: 1 }
+      },
       lettuces,
       rabbits
     };
 
-    const start = tileCenter(2, 2);
+    const start = FOREST_NODES.start;
     player.x = start.x;
     player.y = start.y;
     player.facing = 1;
+    resetPlayerTrail(player.x, player.y);
     snapCamera(FOREST_W, FOREST_H);
     updateHud();
   }
@@ -1003,6 +3250,7 @@
       title,
       orb: { cls: orbCls, label: orbLabel },
       body: summary + extraNote,
+      dismissable: false,
       choices: [
         {
           label: "Wróć do Biblioteki z Kulą",
@@ -1125,6 +3373,7 @@
           fs.hasRabbit = false;
           fs.wolfState = "friendly";
           fs.wolf.active = false;
+          activateFollower(fs.followers.wolf, fs.wolf.x, fs.wolf.y, fs.wolf.x < player.x ? 1 : -1);
           updateHud();
           openModal({
             title: "Wilk — Oswojony Przyjaciel",
@@ -1146,6 +3395,7 @@
         onClick: () => {
           fs.wolfState = "threatened";
           fs.wolf.active = false;
+          activateFollower(fs.followers.wolf, fs.wolf.x, fs.wolf.y, fs.wolf.x < player.x ? 1 : -1);
           updateHud();
           openModal({
             title: "Wilk — Zastraszony",
@@ -1212,6 +3462,7 @@
       fs.kapturekState = "following";
       fs.kapturek.active = false;
       fs.hasBasket = true;
+      activateFollower(fs.followers.kapturek, fs.kapturek.x, fs.kapturek.y, 1);
       updateHud();
       openModal({
         title: "Czerwony Kapturek",
@@ -1239,6 +3490,7 @@
             fs.kapturekState = "following";
             fs.kapturek.active = false;
             fs.hasBasket = true;
+            activateFollower(fs.followers.kapturek, fs.kapturek.x, fs.kapturek.y, 1);
             updateHud();
             closeModal();
           }
@@ -1531,78 +3783,213 @@
     else if (near.type === "grandma") talkToGrandmaFinal();
   }
 
-  function renderForest() {
-    const startCol = Math.max(0, Math.floor(camera.x / TILE) - 1);
-    const endCol = Math.min(FOREST_COLS - 1, Math.ceil((camera.x + VIEW_W) / TILE) + 1);
-    const startRow = Math.max(0, Math.floor(camera.y / TILE) - 1);
-    const endRow = Math.min(FOREST_ROWS - 1, Math.ceil((camera.y + VIEW_H) / TILE) + 1);
+  // Pre-render wysokoszczegółowej Chatki Babci (dachówki, mur pruski, kamienny komin, okiennice, doniczki, drewno)
+  const grandmaCottageCanvas = buildPixelGridSprite(124, 134, ({ setPx, fillR }) => {
+    // Kamienny komin z cegłami i mchem
+    fillR(25, 6, 14, 34, "#4a4654");
+    fillR(26, 6, 6, 33, "#5e5a6b");
+    for (let cy = 10; cy < 38; cy += 5) {
+      fillR(25, cy, 14, 1, "#2f2c38");
+      setPx(cy % 10 === 0 ? 31 : 35, cy + 2, "#2f2c38");
+    }
+    fillR(23, 4, 18, 4, "#6b6678");
+    fillR(23, 4, 18, 1, "#898399");
+    setPx(24, 8, "#345c36"); setPx(25, 9, "#467848");
+    // Delikatny dymek nad kominem
+    fillR(29, 1, 5, 2, "rgba(210, 215, 230, 0.35)");
+    fillR(32, 0, 4, 2, "rgba(210, 215, 230, 0.22)");
 
-    // Kafelki lasu (statyczny pixel-art w wysokiej rozdzielczości)
-    for (let r = startRow; r <= endRow; r++) {
-      for (let c = startCol; c <= endCol; c++) {
-        const ch = FOREST_GRID[r][c];
-        const tx = Math.round(c * TILE - camera.x);
-        const ty = Math.round(r * TILE - camera.y);
+    // Fundament z kamiennych bloków (równo w obrysie ściany chatki)
+    fillR(16, 110, 92, 12, "#45424d");
+    for (let fx = 16; fx < 106; fx += 10) {
+      const bw1 = Math.min(8, 107 - (fx + 1));
+      if (bw1 > 0) fillR(fx + 1, 111, bw1, 5, "#5c5866");
+      const bw2 = Math.min(7, 107 - (fx + 3));
+      if (bw2 > 0) fillR(fx + 3, 117, bw2, 4, "#504c59");
+    }
+    // Ściany z drewnianych bali i tynkowanych pól (mur pruski)
+    fillR(16, 56, 92, 55, "#4c3426");
+    for (let wy = 58; wy < 110; wy += 5) {
+      fillR(17, wy, 90, 4, wy % 10 === 0 ? "#573c2c" : "#4a3225");
+      fillR(17, wy + 4, 90, 1, "#301f16");
+    }
+    // Belki konstrukcyjne (słupy narożne i poprzeczki)
+    fillR(16, 56, 6, 56, "#362218"); fillR(17, 56, 2, 56, "#472f22");
+    fillR(102, 56, 6, 56, "#362218"); fillR(103, 56, 2, 56, "#472f22");
+    fillR(16, 78, 92, 4, "#362218");
+    fillR(16, 56, 92, 5, "#2b1a13"); // cień pod okapem
 
-        if (ch === "#") {
-          // Gęsty las (nieprzechodni)
-          rect(tx, ty, TILE, TILE, "#0f1a15");
-          // Korony drzew (proporcjonalne do 64px postaci)
-          rect(tx + 8, ty + 10, 112, 92, "#162920");
-          rect(tx + 20, ty + 4, 88, 76, "#1f382b");
-          rect(tx + 34, ty + 14, 60, 44, "#284736");
-          // Pień u dołu
-          rect(tx + 52, ty + 96, 24, 30, "#2b1d17");
-          rect(tx + 56, ty + 96, 12, 30, "#3b2820");
-        } else if (ch === "1" || ch === "2" || ch === "3") {
-          // Polana
-          rect(tx, ty, TILE, TILE, "#2d422c");
-          rect(tx + 12, ty + 18, 16, 6, "#3a5438");
-          rect(tx + 82, ty + 74, 20, 6, "#3a5438");
-          rect(tx + 46, ty + 98, 12, 6, "#466343");
-        } else if (ch === "B") {
-          // Polana przy Chatce Babci
-          rect(tx, ty, TILE, TILE, "#364530");
-        } else {
-          // Ścieżka labiryntu
-          rect(tx, ty, TILE, TILE, "#3b3026");
-          rect(tx + 8, ty + 8, TILE - 16, TILE - 16, "#473a2e");
-          rect(tx + 24, ty + 30, 14, 8, "#362b22");
-          rect(tx + 78, ty + 84, 18, 8, "#362b22");
-        }
+    // Pnący bluszcz z lewej strony chatki
+    fillR(16, 84, 5, 24, "#244726");
+    fillR(18, 90, 6, 16, "#356638");
+    setPx(21, 96, "#4c8a4f"); setPx(17, 88, "#4c8a4f"); setPx(20, 102, "#4c8a4f");
+
+    // Stos porąbanego drewna opałowego pod prawą ścianą
+    fillR(92, 104, 15, 16, "#2e1c14");
+    for (let ly = 106; ly <= 116; ly += 4) {
+      for (let lx = 93; lx <= 103; lx += 4) {
+        fillR(lx, ly, 3, 3, "#8a6244");
+        setPx(lx + 1, ly + 1, "#b58965");
       }
     }
 
+    // Stromy dach z pojedynczymi rzędami łuskowych dachówek (karmazynowo-śliwkowy gont)
+    for (let ry = 10; ry <= 57; ry++) {
+      const t = (ry - 10) / 47;
+      const halfW = Math.round(28 + t * 30);
+      const x0 = 62 - halfW;
+      const wRow = halfW * 2;
+      const rowBand = Math.floor((ry - 10) / 5);
+      const baseCol = ry < 24 ? "#7d313b" : ry < 40 ? "#6b2831" : "#592028";
+      fillR(x0, ry, wRow, 1, baseCol);
+      // Pojedyncze dachówki (poziome cienie + przesunięte pionowe łączenia)
+      if ((ry - 10) % 5 === 4) {
+        fillR(x0, ry, wRow, 1, "#3b1319");
+      } else if ((ry - 10) % 5 === 0) {
+        fillR(x0 + 2, ry, wRow - 4, 1, "#943e49");
+      }
+      const step = 6;
+      const shift = (rowBand % 2) * 3;
+      for (let sx = x0 + shift; sx < x0 + wRow - 1; sx += step) {
+        setPx(sx, ry, "#40161c");
+      }
+    }
+    // Kępki mchu na dachu i ozdobna kalenica
+    fillR(34, 9, 56, 3, "#8f3b46");
+    fillR(35, 9, 54, 1, "#ad4d5a");
+    fillR(40, 32, 6, 4, "#2f5732"); setPx(42, 33, "#487d4b");
+    fillR(76, 44, 7, 3, "#2f5732"); setPx(79, 45, "#487d4b");
+    // Belka okapowa z ząbkami
+    fillR(4, 56, 116, 4, "#3d161c");
+    fillR(6, 56, 112, 1, "#662831");
+
+    // Drzwi łukowe z desek, okuciami z kutego żelaza i kamiennym progiem
+    fillR(48, 76, 28, 44, "#241610");
+    fillR(50, 74, 24, 4, "#241610");
+    fillR(50, 78, 24, 40, "#3b2419");
+    fillR(52, 76, 20, 4, "#3b2419");
+    // Pionowe deski drzwi
+    fillR(56, 77, 1, 41, "#26160f");
+    fillR(62, 76, 1, 42, "#26160f");
+    fillR(68, 77, 1, 41, "#26160f");
+    // Żelazne zawiasy i mosiężna klamka
+    fillR(50, 86, 8, 2, "#2b2d36"); fillR(50, 106, 8, 2, "#2b2d36");
+    fillR(69, 97, 3, 3, "#d9b366"); setPx(70, 97, "#fff0bd");
+    // Kamienne schodki przed drzwiami
+    fillR(44, 118, 36, 5, "#6b645c");
+    fillR(46, 118, 32, 2, "#877f75");
+    fillR(42, 123, 40, 4, "#544e48");
+
+    // Wisząca mosiężna latarnia nad drzwiami
+    fillR(42, 78, 5, 2, "#2b2933");
+    fillR(43, 80, 4, 6, "#f7cf74");
+    fillR(44, 81, 2, 4, "#fff2bd");
+
+    // Ciepłe okna ze szprosami, drewnianymi okiennicami i skrzynkami z kwiatami
+    const drawWindow = (wx, wy, ww, wh) => {
+      // Okiennice z boku
+      fillR(wx - 5, wy, 5, wh, "#36251d");
+      fillR(wx - 4, wy + 2, 3, wh - 4, "#4a3328");
+      fillR(wx + ww, wy, 5, wh, "#36251d");
+      fillR(wx + ww + 1, wy + 2, 3, wh - 4, "#4a3328");
+      // Rama i ciepła szyba
+      fillR(wx, wy, ww, wh, "#2e1d15");
+      fillR(wx + 2, wy + 2, ww - 4, wh - 4, "#f0c265");
+      fillR(wx + 4, wy + 4, ww - 8, wh - 8, "#ffe296");
+      fillR(wx + 5, wy + 5, 4, 4, "#fff6d1");
+      // Szprosy
+      fillR(wx + Math.floor(ww / 2) - 1, wy + 2, 2, wh - 4, "#2e1d15");
+      fillR(wx + 2, wy + Math.floor(wh / 2) - 1, ww - 4, 2, "#2e1d15");
+      // Skrzynka z kwiatkami pod parapetem
+      fillR(wx - 2, wy + wh, ww + 4, 4, "#5c3d2e");
+      fillR(wx, wy + wh - 2, ww, 2, "#2f5c33");
+      setPx(wx + 2, wy + wh - 2, "#de4e5f");
+      setPx(wx + 7, wy + wh - 3, "#f5e6b8");
+      setPx(wx + ww - 4, wy + wh - 2, "#de4e5f");
+    };
+    drawWindow(24, 80, 16, 17);
+    drawWindow(82, 79, 18, 18);
+  }, "#0a0812", 2);
+
+  function drawGrandmaCottage(cx, cy) {
+    // Miękki cień chatki i okrągłe, ciepłe aureole wokół okien i latarni
+    rect(cx - 114, cy - 36, 228, 26, "rgba(0,0,0,0.44)");
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(grandmaCottageCanvas, cx - 124, cy - 266);
+    drawPixelHalo(ctx, cx + 58, cy - 90, 32, "rgba(255, 214, 120, 0.12)");
+    drawPixelHalo(ctx, cx - 60, cy - 88, 30, "rgba(255, 214, 120, 0.12)");
+    drawPixelHalo(ctx, cx - 36, cy - 102, 18, "rgba(255, 222, 138, 0.16)");
+  }
+
+  function renderForest() {
+    const camX = Math.round(camera.x);
+    const camY = Math.round(camera.y);
+
+    // 1. Organiczne podłoże lasu (ścieżki, polany, mech, kwiatki — pre-render 2x pixel-art)
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(
+      forestWorld.groundCanvas,
+      camX * 0.5,
+      camY * 0.5,
+      VIEW_W * 0.5,
+      VIEW_H * 0.5,
+      0,
+      0,
+      VIEW_W,
+      VIEW_H
+    );
+
     const fs = forestState;
 
-    // Chatka Babci (w najdalszym punkcie labiryntu)
-    const cx = Math.round(fs.grandma.x - camera.x);
-    const cy = Math.round(fs.grandma.y - camera.y);
-    rect(cx - 88, cy - 170, 176, 120, "#4a3326"); // ściana
-    rect(cx - 98, cy - 220, 196, 56, "#63282e"); // dach
-    rect(cx - 76, cy - 246, 152, 28, "#783138");
-    rect(cx - 24, cy - 118, 48, 68, "#2b1b14"); // drzwi
-    rect(cx + 36, cy - 134, 34, 34, "#f0c975"); // ciepłe okno
-    rect(cx + 51, cy - 134, 4, 34, "#3b261c");
-    rect(cx + 36, cy - 119, 34, 4, "#3b261c");
-
-    // Sałaty przy ścieżkach
+    // 2. Szczegółowe Sałaty przy ścieżkach (na ziemi, przed postaciami i koronami drzew)
     for (const l of fs.lettuces) {
       if (l.taken) continue;
-      const lx = Math.round(l.x - camera.x);
-      const ly = Math.round(l.y - camera.y);
-      rect(lx - 14, ly - 10, 28, 20, "#3b8744");
-      rect(lx - 10, ly - 14, 20, 16, "#5eb858");
-      rect(lx - 5, ly - 9, 10, 8, "#94e082");
+      const lx = Math.round(l.x) - camX;
+      const ly = Math.round(l.y) - camY;
+      rect(lx - 18, ly - 2, 36, 10, "rgba(0,0,0,0.36)");
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(forestWorld.spritesSet.lettuce, lx - 22, ly - 24);
     }
 
-    // Y-sorting postaci w lesie
+    // 3. Y-sorting wszystkich obiektów (drzewa, krzewy, Chatka Babci, NPC, towarzysze, gracz)
     const actors = [];
+
+    // Widoczne drzewa i krzewy w obrębie kamery (z miękkim cieniem u podstawy i marginesem na wysokie korony)
+    const visibleTrees = queryForestTrees(camX - 160, camY - 120, camX + VIEW_W + 160, camY + VIEW_H + 220);
+    for (const t of visibleTrees) {
+      actors.push({
+        sortY: t.y + 4,
+        draw: () => {
+          const sp = t.sprite;
+          const dw = Math.round(sp.canvas.width * t.scale);
+          const dh = Math.round(sp.canvas.height * t.scale);
+          const ax = Math.round(sp.anchorX * t.scale);
+          const ay = Math.round(sp.anchorY * t.scale);
+          const sx = Math.round(t.x) - camX;
+          const sy = Math.round(t.y) - camY;
+          const shW = Math.round(t.r * 2.5);
+          const shH = Math.max(10, Math.round(t.r * 0.68));
+          rect(sx - shW / 2, sy - shH / 2 + 2, shW, shH, "rgba(0, 0, 0, 0.36)");
+          ctx.save();
+          ctx.imageSmoothingEnabled = false;
+          ctx.translate(sx, sy);
+          if (t.flip) ctx.scale(-1, 1);
+          ctx.drawImage(sp.canvas, -ax, -ay, dw, dh);
+          ctx.restore();
+        }
+      });
+    }
+
+    // Chatka Babci (Y-sortowana z otoczeniem)
+    actors.push({
+      sortY: FOREST_COTTAGE.y - 24,
+      draw: () => drawGrandmaCottage(Math.round(FOREST_COTTAGE.x) - camX, Math.round(FOREST_COTTAGE.y) - camY)
+    });
 
     // Babcia przed chatką
     actors.push({
       sortY: fs.grandma.y,
-      draw: () => drawGrandmaStatic(ctx, fs.grandma.x - camera.x, fs.grandma.y - camera.y, 1)
+      draw: () => drawGrandmaStatic(ctx, fs.grandma.x - camX, fs.grandma.y - camY, 1)
     });
 
     // Zające na 3 polanach
@@ -1610,73 +3997,89 @@
       if (r.caught) continue;
       actors.push({
         sortY: r.y,
-        draw: () => drawSprite(sprites.patrik, r.x - camera.x, r.y - camera.y, 38, 50, false)
+        draw: () => {
+          const rx = Math.round(r.x) - camX;
+          const ry = Math.round(r.y) - camY;
+          rect(rx - 14, ry - 4, 28, 7, "rgba(0,0,0,0.38)");
+          drawSprite(sprites.patrik, rx, ry, 38, 50, r.facing < 0);
+        }
       });
     }
 
     if (fs.hunter.active) {
       actors.push({
         sortY: fs.hunter.y,
-        draw: () => drawSprite(sprites.hunter, fs.hunter.x - camera.x, fs.hunter.y - camera.y, 54, 82, false)
+        draw: () => {
+          const hx = Math.round(fs.hunter.x) - camX;
+          const hy = Math.round(fs.hunter.y) - camY;
+          rect(hx - 20, hy - 5, 40, 9, "rgba(0,0,0,0.42)");
+          drawSprite(sprites.hunter, hx, hy, 54, 82, false);
+        }
       });
     }
 
     if (fs.wolf.active) {
       actors.push({
         sortY: fs.wolf.y,
-        draw: () => drawSprite(sprites.wolf, fs.wolf.x - camera.x, fs.wolf.y - camera.y, 78, 58, false)
+        draw: () => {
+          const wx = Math.round(fs.wolf.x) - camX;
+          const wy = Math.round(fs.wolf.y) - camY;
+          rect(wx - 28, wy - 6, 56, 10, "rgba(0,0,0,0.42)");
+          drawSprite(sprites.wolf, wx, wy, 78, 58, false);
+        }
       });
     }
 
     if (fs.kapturek.active) {
       actors.push({
         sortY: fs.kapturek.y,
-        draw: () => drawSprite(sprites.kapturek, fs.kapturek.x - camera.x, fs.kapturek.y - camera.y, 38, 76, false)
+        draw: () => {
+          const kx = Math.round(fs.kapturek.x) - camX;
+          const ky = Math.round(fs.kapturek.y) - camY;
+          rect(kx - 16, ky - 5, 32, 8, "rgba(0,0,0,0.4)");
+          drawSprite(sprites.kapturek, kx, ky, 38, 76, false);
+        }
       });
     }
 
-    // Towarzyszący Wilk (oswojony lub zastraszony)
-    if (fs.wolfState === "friendly" || fs.wolfState === "threatened") {
+    // Towarzyszący Wilk (podąża własnym śladem za graczem!)
+    if (fs.followers.wolf.active) {
+      const wf = fs.followers.wolf;
       actors.push({
-        sortY: player.y - 2,
-        draw: () =>
-          drawSprite(
-            sprites.wolf,
-            player.x - player.facing * 64 - camera.x,
-            player.y + 4 - camera.y,
-            78,
-            58,
-            player.facing > 0
-          )
+        sortY: wf.y + 6,
+        draw: () => {
+          const wx = Math.round(wf.x) - camX;
+          const wy = Math.round(wf.y + 6) - camY;
+          rect(wx - 26, wy - 6, 52, 10, "rgba(0,0,0,0.42)");
+          drawSprite(sprites.wolf, wx, wy, 78, 58, wf.facing > 0);
+        }
       });
     }
 
-    // Towarzyszący Kapturek
-    if (fs.kapturekState === "following") {
+    // Towarzyszący Czerwony Kapturek (idzie w szyku za graczem!)
+    if (fs.followers.kapturek.active) {
+      const kf = fs.followers.kapturek;
       actors.push({
-        sortY: player.y - 4,
-        draw: () =>
-          drawSprite(
-            sprites.kapturek,
-            player.x - player.facing * 120 - camera.x,
-            player.y + 4 - camera.y,
-            38,
-            76,
-            false
-          )
+        sortY: kf.y + 6,
+        draw: () => {
+          const kx = Math.round(kf.x) - camX;
+          const ky = Math.round(kf.y + 6) - camY;
+          rect(kx - 15, ky - 5, 30, 8, "rgba(0,0,0,0.4)");
+          drawSprite(sprites.kapturek, kx, ky, 38, 76, false);
+        }
       });
     }
 
     // Gracz
     actors.push({
       sortY: player.y + 8,
-      draw: () => drawPlayerStatic(ctx, player.x - camera.x, player.y + 8 - camera.y, 1, player.facing)
+      draw: () => drawPlayerStatic(ctx, player.x - camX, player.y + 8 - camY, 1, player.facing)
     });
 
     actors.sort((a, b) => a.sortY - b.sortY);
     for (const a of actors) a.draw();
 
-    // Automatyczne dymki zachęty przy przechodzeniu obok postaci (zgodnie z ustaleniami!)
+    // Automatyczne dymki zachęty przy przechodzeniu obok postaci
     if (!modalOpen) {
       const inviteList = [
         fs.hunter.active ? { x: fs.hunter.x, y: fs.hunter.y - 84, text: fs.hunter.invite, name: "Myśliwy" } : null,
@@ -1687,7 +4090,7 @@
       let showedInvite = false;
       for (const inv of inviteList) {
         if (Math.hypot(player.x - inv.x, player.y - (inv.y + 70)) < 190) {
-          drawSpeechBubble(inv.x - camera.x, inv.y - camera.y, inv.text, inv.name, 360);
+          drawSpeechBubble(inv.x - camX, inv.y - camY, inv.text, inv.name, 360);
           showedInvite = true;
           break;
         }
@@ -1695,11 +4098,11 @@
 
       const near = findNearestForestInteractable();
       if (near) {
-        drawInteractPrompt(near.x - camera.x, near.y - camera.y);
+        drawInteractPrompt(near.x - camX, near.y - camY);
       }
 
       if (!showedInvite && activeBubble) {
-        drawSpeechBubble(activeBubble.x - camera.x, activeBubble.y - camera.y, activeBubble.text, activeBubble.speaker);
+        drawSpeechBubble(activeBubble.x - camX, activeBubble.y - camY, activeBubble.text, activeBubble.speaker);
       }
     }
   }
@@ -1723,35 +4126,34 @@
   }
 
   function moveInForest(dx, dy) {
-    const hw = 16;
-    const hh = 12;
-    if (dx !== 0) {
-      const nx = player.x + dx;
-      if (
-        isForestWalkable(nx - hw, player.y - hh) &&
-        isForestWalkable(nx + hw, player.y - hh) &&
-        isForestWalkable(nx - hw, player.y + hh) &&
-        isForestWalkable(nx + hw, player.y + hh)
-      ) {
-        player.x = nx;
-      }
-    }
-    if (dy !== 0) {
-      const ny = player.y + dy;
-      if (
-        isForestWalkable(player.x - hw, ny - hh) &&
-        isForestWalkable(player.x + hw, ny - hh) &&
-        isForestWalkable(player.x - hw, ny + hh) &&
-        isForestWalkable(player.x + hw, ny + hh)
-      ) {
-        player.y = ny;
-      }
-    }
+    player.x += dx;
+    player.y += dy;
+    resolveForestCircle(player, 15);
   }
 
   function snapCamera(worldW, worldH) {
     camera.x = Math.max(0, Math.min(worldW - VIEW_W, player.x - VIEW_W / 2));
     camera.y = Math.max(0, Math.min(worldH - VIEW_H, player.y - VIEW_H / 2));
+  }
+
+  function updateCamera(dt, worldW, worldH) {
+    const targetX = Math.max(0, Math.min(worldW - VIEW_W, player.x - VIEW_W / 2));
+    const targetY = Math.max(0, Math.min(worldH - VIEW_H, player.y - VIEW_H / 2));
+    const alpha = 1 - Math.exp(-CAM_SMOOTH * dt);
+    camera.x += (targetX - camera.x) * alpha;
+    camera.y += (targetY - camera.y) * alpha;
+    if (Math.abs(targetX - camera.x) < 0.25) camera.x = targetX;
+    if (Math.abs(targetY - camera.y) < 0.25) camera.y = targetY;
+  }
+
+  function renderHudSlotHtml({ icon, label, count = null, cls = "" }) {
+    const countHtml = count !== null && count > 1 ? `<span class="inv-slot-count">x${count}</span>` : count === 1 ? `<span class="inv-slot-count">1</span>` : "";
+    return `<div class="inv-slot ${cls}" title="${label}"><img src="${icon}" alt="${label}" />${countHtml}<span class="inv-slot-tip">${label}${count ? ` (x${count})` : ""}</span></div>`;
+  }
+
+  function renderHudChipHtml({ icon, text, cls = "" }) {
+    const imgHtml = icon ? `<img class="hud-chip-icon" src="${icon}" alt="" />` : "";
+    return `<span class="hud-status-chip ${cls}">${imgHtml}<span>${text}</span></span>`;
   }
 
   function updateHud() {
@@ -1763,14 +4165,30 @@
       hudLocationEl.textContent = `Biblioteka — ${wing}`;
 
       const found = libBooks.filter((b) => b.discovered).length;
-      hudRightEl.textContent = `Księgi: ${found} / 11`;
+      const souvenirsHtml =
+        globalState.souvenirs.length > 0
+          ? `<div class="hud-inv-slots">${globalState.souvenirs
+              .map((s) => renderHudSlotHtml({ icon: getSouvenirIcon(s.name), label: `Pamiątka: ${s.name}`, cls: "inv-slot-souvenir" }))
+              .join("")}</div>`
+          : "";
+      hudRightEl.innerHTML =
+        `<div class="hud-inv-wrap">` +
+        `<span class="hud-book-counter"><img src="${itemIcons.book}" alt="" /><span>Księgi: ${found} / 11</span></span>` +
+        souvenirsHtml +
+        `</div>`;
 
-      const statuses = [];
-      if (globalState.permanentWolf) statuses.push("Towarzysz: Wilk");
-      if (globalState.isCrippled) statuses.push("Efekt: Kulawy");
-      if (globalState.speedBonus > 0) statuses.push(`Ruch: +${globalState.speedBonus}`);
-      if (statuses.length > 0) {
-        hudStatusEl.textContent = statuses.join(" | ");
+      const statusChips = [];
+      if (globalState.permanentWolf) {
+        statusChips.push(renderHudChipHtml({ icon: spritePaths.wolf, text: "Towarzysz: Wilk", cls: "chip-good" }));
+      }
+      if (globalState.isCrippled) {
+        statusChips.push(renderHudChipHtml({ icon: itemIcons.crippled, text: "Kulawy", cls: "chip-danger" }));
+      }
+      if (globalState.speedBonus > 0) {
+        statusChips.push(renderHudChipHtml({ icon: itemIcons.speed, text: `Ruch +${globalState.speedBonus}`, cls: "chip-truth" }));
+      }
+      if (statusChips.length > 0) {
+        hudStatusEl.innerHTML = statusChips.join("");
         hudStatusEl.classList.remove("hidden");
       } else {
         hudStatusEl.classList.add("hidden");
@@ -1779,13 +4197,13 @@
       if (globalState.orbs.length > 0) {
         hudOrbsEl.classList.remove("hidden");
         hudOrbsEl.innerHTML =
-          "Kule: " +
+          `<span class="hud-inv-title">Kule</span>` +
           globalState.orbs
             .map((o) => {
-              const cls = o.color === "gold" ? "orb-gold" : o.color === "crimson" ? "orb-crimson" : "orb-blue";
-              return `<span class="orb-dot ${cls}" title="${o.name}"></span>`;
+              const icon = o.color === "gold" ? itemIcons.orbGold : o.color === "crimson" ? itemIcons.orbCrimson : itemIcons.orbBlue;
+              return `<span class="orb-slot" title="${o.name}"><img src="${icon}" alt="${o.name}" /><span class="inv-slot-tip">${o.name}</span></span>`;
             })
-            .join(" ");
+            .join("");
       } else {
         hudOrbsEl.classList.add("hidden");
       }
@@ -1793,31 +4211,51 @@
     }
 
     if (scene === "forest" && forestState) {
-      const col = Math.floor(player.x / TILE);
-      const row = Math.floor(player.y / TILE);
-      const ch = FOREST_GRID[row]?.[col] || ".";
-      let zone = "Labirynt Leśny";
-      if (ch === "1") zone = "Polana I (Północno-Zachodnia)";
-      else if (ch === "2") zone = "Polana II (Północno-Wschodnia)";
-      else if (ch === "3") zone = "Polana III (Południowo-Zachodnia)";
-      else if (col >= 15 && col <= 19 && row >= 9 && row <= 13) zone = "Środek Labiryntu";
-      else if (col >= 28 && row >= 17) zone = "Najdalszy Punkt — Chatka Babci";
+      let zone = "Leśne Ścieżki";
+      for (const g of FOREST_GLADES) {
+        if (!g.zone) continue;
+        if (Math.hypot((player.x - g.x) / g.rx, (player.y - g.y) / g.ry) <= 1.05) {
+          zone = g.zone;
+          break;
+        }
+      }
       hudLocationEl.textContent = `Czerwony Kapturek — ${zone}`;
 
-      const inv = [];
-      if (forestState.lettuceCount > 0) inv.push(`Sałata x${forestState.lettuceCount}`);
-      if (forestState.hasRabbit) inv.push("Zając Patrik");
-      if (forestState.hasRifle) inv.push("Strzelba");
-      if (forestState.hasBasket) inv.push("Koszyk");
-      hudRightEl.textContent = inv.length > 0 ? `Ekwipunek: ${inv.join(", ")}` : "Ekwipunek: pusty";
+      const invSlots = [];
+      if (forestState.lettuceCount > 0) {
+        invSlots.push(renderHudSlotHtml({ icon: itemIcons.lettuce, label: "Dzika Sałata", count: forestState.lettuceCount }));
+      }
+      if (forestState.hasRabbit) {
+        invSlots.push(renderHudSlotHtml({ icon: spritePaths.patrik, label: "Zając Patrik" }));
+      }
+      if (forestState.hasRifle) {
+        invSlots.push(renderHudSlotHtml({ icon: itemIcons.rifle, label: "Strzelba Myśliwego" }));
+      }
+      if (forestState.hasBasket) {
+        invSlots.push(renderHudSlotHtml({ icon: itemIcons.basket, label: "Koszyk Kapturka" }));
+      }
 
-      const st = [];
-      if (forestState.wolfState === "friendly") st.push("Wilk: Oswojony");
-      if (forestState.wolfState === "threatened") st.push("Wilk: Zastraszony");
-      if (forestState.knowsHunterPlan) st.push("Znasz plan Myśliwego");
-      if (globalState.isCrippled) st.push("Kulawy");
-      if (st.length > 0) {
-        hudStatusEl.textContent = st.join(" | ");
+      if (invSlots.length > 0) {
+        hudRightEl.innerHTML = `<div class="hud-inv-wrap"><span class="hud-inv-title">Ekwipunek</span><div class="hud-inv-slots">${invSlots.join("")}</div></div>`;
+      } else {
+        hudRightEl.innerHTML = `<div class="hud-inv-wrap"><span class="hud-inv-title">Ekwipunek</span><div class="hud-inv-slots"><div class="inv-slot inv-slot-empty"><span class="inv-empty-label">—</span></div></div></div>`;
+      }
+
+      const statusChips = [];
+      if (forestState.wolfState === "friendly") {
+        statusChips.push(renderHudChipHtml({ icon: spritePaths.wolf, text: "Wilk: Oswojony", cls: "chip-good" }));
+      }
+      if (forestState.wolfState === "threatened") {
+        statusChips.push(renderHudChipHtml({ icon: spritePaths.wolf, text: "Wilk: Zastraszony", cls: "chip-danger" }));
+      }
+      if (forestState.knowsHunterPlan) {
+        statusChips.push(renderHudChipHtml({ icon: itemIcons.hunterPlan, text: "Znasz plan Myśliwego", cls: "chip-truth" }));
+      }
+      if (globalState.isCrippled) {
+        statusChips.push(renderHudChipHtml({ icon: itemIcons.crippled, text: "Kulawy", cls: "chip-danger" }));
+      }
+      if (statusChips.length > 0) {
+        hudStatusEl.innerHTML = statusChips.join("");
         hudStatusEl.classList.remove("hidden");
       } else {
         hudStatusEl.classList.add("hidden");
@@ -1845,29 +4283,58 @@
       const spd = getPlayerSpeed();
       if (scene === "library") {
         moveInLibrary(vx * spd * dt, vy * spd * dt);
-        snapCamera(LIB_W, LIB_H);
       } else if (scene === "forest") {
         moveInForest(vx * spd * dt, vy * spd * dt);
-        snapCamera(FOREST_W, FOREST_H);
       }
+      recordPlayerTrail();
 
-      if (activeBubble && Math.hypot(player.x - activeBubble.x, player.y - activeBubble.y) > 190) {
+      if (activeBubble && Math.hypot(player.x - activeBubble.x, player.y - activeBubble.y) > 210) {
         activeBubble = null;
       }
       updateHud();
     }
 
-    // Uciekające Zające na 3 polanach
+    // Płynna kamera z lekkim opóźnieniem oraz ruch towarzyszy po śladzie bohatera
+    if (scene === "library") {
+      updateCamera(dt, LIB_W, LIB_H);
+      if (globalState.permanentWolf && libWolfFollower.active) {
+        updateFollower(libWolfFollower, 76, dt);
+      }
+    } else if (scene === "forest" && forestState) {
+      updateCamera(dt, FOREST_W, FOREST_H);
+      const activeFollowers = [];
+      if (forestState.followers.wolf.active) activeFollowers.push(forestState.followers.wolf);
+      if (forestState.followers.kapturek.active) activeFollowers.push(forestState.followers.kapturek);
+      for (let i = 0; i < activeFollowers.length; i++) {
+        const slotDist = 74 + i * 66;
+        updateFollower(activeFollowers[i], slotDist, dt, activeFollowers, typeof resolveForestCircle === "function" ? resolveForestCircle : null);
+      }
+    }
+
+    // Uciekające Zające na 3 organicznych polanach
     if (scene === "forest" && forestState) {
+      const fleeSpeed = forestState.lettuceCount > 0 ? 108 : 148;
       for (const r of forestState.rabbits) {
         if (r.caught) continue;
         const dx = r.x - player.x;
         const dy = r.y - player.y;
         const dist = Math.hypot(dx, dy);
         if (dist > 1 && dist < 240) {
-          const fleeSpeed = 145;
-          r.x = Math.max(r.minX, Math.min(r.maxX, r.x + (dx / dist) * fleeSpeed * dt));
-          r.y = Math.max(r.minY, Math.min(r.maxY, r.y + (dy / dist) * fleeSpeed * dt));
+          const mx = (dx / dist) * fleeSpeed * dt;
+          const my = (dy / dist) * fleeSpeed * dt;
+          r.x += mx;
+          r.y += my;
+          if (Math.abs(mx) > 0.2) r.facing = mx >= 0 ? 1 : -1;
+
+          // Utrzymaj Zająca w organicznym obrysie jego polany
+          const ex = (r.x - r.cx) / r.rx;
+          const ey = (r.y - r.cy) / r.ry;
+          const ed = Math.hypot(ex, ey);
+          if (ed > 1) {
+            r.x = r.cx + (ex / ed) * r.rx;
+            r.y = r.cy + (ey / ed) * r.ry;
+          }
+          resolveForestCircle(r, 13);
         }
       }
     }
