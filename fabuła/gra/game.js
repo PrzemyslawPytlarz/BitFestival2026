@@ -27,8 +27,6 @@
   const modalTitleEl = document.getElementById("modal-title");
   const modalPortraitsEl = document.getElementById("modal-portraits");
   const portraitLeftCanvas = document.getElementById("portrait-left");
-  const portraitRightSlotEl = document.getElementById("portrait-right-slot");
-  const portraitRightImg = document.getElementById("portrait-right-img");
   const portraitRightCanvas = document.getElementById("portrait-right-canvas");
   const portraitRightNameEl = document.getElementById("portrait-right-name");
   const modalOrbWrapEl = document.getElementById("modal-orb-wrap");
@@ -38,34 +36,246 @@
   const modalChoicesLabelEl = document.getElementById("modal-choices-label");
   const modalChoicesEl = document.getElementById("modal-choices");
   const modalEscHintEl = document.getElementById("modal-esc-hint");
+  const cutsceneEl = document.getElementById("scene-cutscene");
+  const cutsceneCanvas = document.getElementById("cutscene-canvas");
+  const cutsceneImg = document.getElementById("cutscene-img");
+  const cutsceneBadgeEl = document.getElementById("cutscene-badge");
+  const cutsceneTitleEl = document.getElementById("cutscene-title");
+  const cutsceneCaptionEl = document.getElementById("cutscene-caption");
+  const cutsceneAssetHintEl = document.getElementById("cutscene-asset-hint");
+  const cutsceneContinueBtn = document.getElementById("cutscene-continue-btn");
 
   // ============================================================================
-  // ŁADOWANIE GRAFIK POSTACI (przezroczyste PNG z folderu assets/)
+  // ŁADOWANIE ANIMOWANYCH AWATARÓW POSTACI (folder ../assets/)
   // ============================================================================
-  const spritePaths = {
-    foolProlog: "assets/glupiec_prolog.png",
-    foolLibrary: "assets/glupiec_biblioteka.png",
-    hunter: "assets/mysliwy.png",
-    wolf: "assets/wilk.png",
-    kapturek: "assets/kapturek.png",
-    patrik: "assets/patrik.png"
+  const DIR_ROW = {
+    down: 0,
+    up: 1,
+    right: 2,
+    left: 3,
+    down_right: 4,
+    down_left: 5,
+    up_right: 6,
+    up_left: 7
   };
 
-  const sprites = {};
-  for (const [key, src] of Object.entries(spritePaths)) {
-    const img = new Image();
-    img.src = src;
-    sprites[key] = img;
+  // Sektory kąta atan2(dy, dx) co 45°: →, ↘, ↓, ↙, ←, ↖, ↑, ↗
+  const SECTOR_TO_DIR_ROW = [
+    DIR_ROW.right,
+    DIR_ROW.down_right,
+    DIR_ROW.down,
+    DIR_ROW.down_left,
+    DIR_ROW.left,
+    DIR_ROW.up_left,
+    DIR_ROW.up,
+    DIR_ROW.up_right
+  ];
+
+  function vectorToDirRow(dx, dy, fallbackRow = DIR_ROW.down) {
+    if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) return fallbackRow;
+    const sector = ((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8;
+    return SECTOR_TO_DIR_ROW[sector];
   }
 
-  function drawSprite(img, cx, footY, drawW, drawH, flipX = false) {
-    if (!img || !img.complete || img.naturalWidth === 0) return;
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.translate(Math.round(cx), Math.round(footY));
-    if (flipX) ctx.scale(-1, 1);
-    ctx.drawImage(img, Math.round(-drawW / 2), Math.round(-drawH), Math.round(drawW), Math.round(drawH));
-    ctx.restore();
+  const ASSETS_ROOT = "../assets";
+
+  const AVATAR_SPECS = {
+    player: {
+      type: "walk8",
+      src: `${ASSETS_ROOT}/maincharacter/spritesheet_walk_8dir.png`,
+      icon: `${ASSETS_ROOT}/maincharacter/base.png`,
+      fw: 44,
+      fh: 72,
+      frames: 4,
+      fps: 7,
+      idleFrame: 1,
+      bottomPad: 2,
+      bobSplitY: 60
+    },
+    playerProlog: {
+      type: "idle",
+      src: `${ASSETS_ROOT}/maincharacter_prolog/spritesheet_idle.png`,
+      icon: `${ASSETS_ROOT}/maincharacter_prolog/base.png`,
+      fw: 44,
+      fh: 72,
+      frames: 4,
+      fps: 4,
+      bottomPad: 3
+    },
+    foolProlog: {
+      type: "idle",
+      src: `${ASSETS_ROOT}/glupiec_prolog/spritesheet_idle.png`,
+      icon: `${ASSETS_ROOT}/glupiec_prolog/base.png`,
+      fw: 61,
+      fh: 69,
+      frames: 4,
+      fps: 4,
+      bottomPad: 2
+    },
+    foolLibrary: {
+      type: "idle",
+      src: `${ASSETS_ROOT}/glupiec_biblioteka/spritesheet_idle.png`,
+      icon: `${ASSETS_ROOT}/glupiec_biblioteka/base.png`,
+      fw: 63,
+      fh: 68,
+      frames: 4,
+      fps: 4,
+      bottomPad: 2
+    },
+    grandma: {
+      type: "idle",
+      src: `${ASSETS_ROOT}/babcia/spritesheet_idle.png`,
+      icon: `${ASSETS_ROOT}/babcia/base.png`,
+      fw: 56,
+      fh: 72,
+      frames: 4,
+      fps: 4,
+      bottomPad: 3
+    },
+    hunter: {
+      type: "walk8",
+      src: `${ASSETS_ROOT}/mysliwy/spritesheet_walk_8dir.png`,
+      icon: `${ASSETS_ROOT}/mysliwy/walk_down_left/frame_02.png`,
+      fw: 64,
+      fh: 74,
+      frames: 4,
+      fps: 6,
+      idleFrame: 1,
+      bottomPad: 2,
+      bobSplitY: 62
+    },
+    wolf: {
+      type: "walk8",
+      src: `${ASSETS_ROOT}/wilk/spritesheet_walk_8dir.png`,
+      icon: `${ASSETS_ROOT}/wilk/base.png`,
+      fw: 88,
+      fh: 66,
+      frames: 4,
+      fps: 7,
+      idleFrame: 0,
+      bottomPad: 2,
+      bobSplitY: 52
+    },
+    kapturek: {
+      type: "walk8",
+      src: `${ASSETS_ROOT}/czerwony_kapturek/spritesheet_walk_8dir.png`,
+      icon: `${ASSETS_ROOT}/czerwony_kapturek/base.png`,
+      fw: 40,
+      fh: 62,
+      frames: 4,
+      fps: 7,
+      idleFrame: 1,
+      bottomPad: 2,
+      bobSplitY: 52
+    },
+    patrik: {
+      type: "walk8",
+      src: `${ASSETS_ROOT}/Patrik/spritesheet_walk_8dir.png`,
+      icon: `${ASSETS_ROOT}/Patrik/base.png`,
+      fw: 60,
+      fh: 66,
+      frames: 4,
+      fps: 7,
+      idleFrame: 0,
+      bottomPad: 4,
+      isHop: true,
+      bobSplitY: 54
+    }
+  };
+
+  const avatarImages = {};
+  for (const [key, spec] of Object.entries(AVATAR_SPECS)) {
+    const img = new Image();
+    img.src = spec.src;
+    avatarImages[key] = img;
+  }
+
+  let animTime = 0;
+
+  function getIdleFrame(spec, timeSec = animTime, phase = 0) {
+    return Math.floor((timeSec + phase) * spec.fps) % spec.frames;
+  }
+
+  function drawAvatar(targetCtx, key, cx, footY, scale = 1, opts = {}) {
+    const spec = AVATAR_SPECS[key];
+    const img = avatarImages[key];
+    if (!spec || !img || !img.complete || img.naturalWidth === 0) return;
+
+    const flipX = Boolean(opts.flipX);
+    const dirRow = spec.type === "walk8" ? (opts.dirRow ?? DIR_ROW.down) : 0;
+    const frameIdx =
+      opts.frameIdx !== undefined
+        ? ((opts.frameIdx % spec.frames) + spec.frames) % spec.frames
+        : spec.type === "idle"
+        ? getIdleFrame(spec, animTime, opts.phase || 0)
+        : spec.idleFrame ?? 0;
+
+    const sx = frameIdx * spec.fw;
+    const sy = dirRow * spec.fh;
+    const drawW = Math.round(spec.fw * scale);
+    const drawH = Math.round(spec.fh * scale);
+    const footOffset = Math.round((spec.bottomPad || 0) * scale);
+
+    targetCtx.save();
+    targetCtx.imageSmoothingEnabled = false;
+    targetCtx.translate(Math.round(cx), Math.round(footY + footOffset));
+    if (flipX) targetCtx.scale(-1, 1);
+
+    // Subtelny, zakotwiczony przy stopach ruch idle dla postaci 8-kierunkowych w bezruchu
+    if (opts.subtleBob && spec.type === "walk8" && spec.bobSplitY) {
+      const bobSteps = [0, -1, 0, 1];
+      const bobIdx = Math.floor((animTime + (opts.phase || 0)) * 4) % 4;
+      const bobPx = bobSteps[bobIdx];
+      if (bobPx !== 0) {
+        const splitY = spec.bobSplitY;
+        const dx = Math.round(-drawW / 2);
+        const dy = Math.round(-drawH);
+        const lowerSrcY = Math.max(0, splitY - 2);
+        const lowerSrcH = spec.fh - lowerSrcY;
+        const lowerDstOffset = Math.round(lowerSrcY * scale);
+        const lowerDstY = dy + lowerDstOffset;
+        const lowerDstH = drawH - lowerDstOffset;
+        const upperDstH = Math.round(splitY * scale);
+
+        targetCtx.drawImage(
+          img,
+          sx,
+          sy + lowerSrcY,
+          spec.fw,
+          lowerSrcH,
+          dx,
+          lowerDstY,
+          drawW,
+          lowerDstH
+        );
+        targetCtx.drawImage(
+          img,
+          sx,
+          sy,
+          spec.fw,
+          splitY,
+          dx,
+          dy + Math.round(bobPx * scale),
+          drawW,
+          upperDstH
+        );
+        targetCtx.restore();
+        return;
+      }
+    }
+
+    targetCtx.drawImage(
+      img,
+      sx,
+      sy,
+      spec.fw,
+      spec.fh,
+      Math.round(-drawW / 2),
+      Math.round(-drawH),
+      drawW,
+      drawH
+    );
+    targetCtx.restore();
   }
 
   // ============================================================================
@@ -74,8 +284,11 @@
   let scene = "prologue"; // "prologue" | "library" | "forest"
   let modalOpen = false;
   let modalDismissable = true;
+  let modalPortraitKey = null;
   let modalChoiceHandlers = [];
   let modalSelectedIdx = 0;
+  let cutsceneOpen = false;
+  let cutsceneOnContinue = null;
   let activeBubble = null; // { x, y, text, speaker }
 
   const globalState = {
@@ -83,9 +296,13 @@
     orbs: [], // { color: "gold"|"crimson"|"blue", name: string }
     permanentWolf: false, // Jeśli oswojony Wilk przeżył, zostaje na stałe
     isCrippled: false, // Efekt "Kulawy" po kolaboracji z Myśliwym
+    kapturekDevourer: false, // Czy Kapturek przywdziała futro Wilka (echo w Lochu)
+    corruption: 0, // Skaza (Skażenie Tekstem)
+    insight: 0, // Wgląd (Odkrywanie prawdy o Żółtym Znaku i Głupcu)
     speedBonus: 0, // Z Biurka Poświęcenia
     souvenirs: [], // Pamiątki do poświęcenia przy Biurku
     lastEndingType: null, // "original" | "evil" | "truth"
+    lastEndingKey: null,
     lastEndingSummary: ""
   };
 
@@ -93,6 +310,14 @@
   window.addEventListener("keydown", (e) => {
     const k = e.key.toLowerCase();
     keys[k] = true;
+
+    if (cutsceneOpen) {
+      if (k === " " || k === "enter" || k === "e" || k === "escape") {
+        e.preventDefault();
+        closeSceneCutscene();
+      }
+      return;
+    }
 
     if (scene === "prologue") {
       if (k === " " || k === "enter") {
@@ -337,6 +562,36 @@
         px(1, 11, 9, 2, "#5cb4d9");
       }),
 
+      // Wilcza skóra Kapturka (krwawe futro z czerwonym obszyciem)
+      wolfPelt: createIconDataUrl((px) => {
+        px(2, 3, 12, 10, O); px(1, 5, 14, 7, O);
+        px(3, 4, 10, 8, "#4a4854");
+        px(4, 4, 8, 5, "#6b6878");
+        px(5, 5, 6, 3, "#8e8b9e");
+        // Szkarłatny brzeg kaptura i ślad krwi
+        px(3, 10, 10, 2, "#a82438");
+        px(5, 9, 4, 2, "#d93b50");
+        px(10, 6, 2, 2, "#8f1f30");
+      }),
+
+      // Skaza (Skażenie Tekstem — kropla krwawego atramentu)
+      sinMark: createIconDataUrl((px) => {
+        px(7, 2, 2, 2, O); px(5, 4, 6, 3, O); px(4, 7, 8, 5, O); px(5, 12, 6, 2, O);
+        px(7, 3, 2, 2, "#b82a45");
+        px(5, 5, 6, 6, "#8c1d34");
+        px(6, 6, 4, 5, "#d63b58");
+        px(6, 7, 2, 2, "#ff8ca0");
+      }),
+
+      // Wgląd (Oko Żółtego Znaku)
+      insightEye: createIconDataUrl((px) => {
+        px(3, 5, 10, 6, O); px(5, 4, 6, 8, O);
+        px(4, 6, 8, 4, "#243b59");
+        px(5, 5, 6, 6, "#3b6b8f");
+        px(6, 6, 4, 4, "#f0cf73");
+        px(7, 7, 2, 2, "#0c0914");
+      }),
+
       // Kule zakończeń (Złota, Karmazynowa, Błękitna)
       orbGold: createIconDataUrl((px) => {
         px(4, 2, 8, 12, O); px(2, 4, 12, 8, O);
@@ -363,6 +618,7 @@
 
   function getSouvenirIcon(name = "") {
     const n = name.toLowerCase();
+    if (n.includes("skór") || n.includes("skor") || n.includes("wilcz")) return itemIcons.wolfPelt;
     if (n.includes("futer")) return itemIcons.fur;
     if (n.includes("kieł") || n.includes("kiel")) return itemIcons.fang;
     if (n.includes("wstąż") || n.includes("wstaz")) return itemIcons.ribbon;
@@ -459,176 +715,31 @@
     return out;
   }
 
-  // Szczegółowy statyczny pixel-art gracza (siatka 28x42 @ 2x = 56x84 px z obrysem i fałdami płaszcza)
-  const playerSpriteCanvas = buildPixelGridSprite(28, 42, ({ setPx, fillR, ditherR }) => {
-    // Buty podróżne z mankietami i podeszwą
-    fillR(8, 32, 4, 7, "#1b1626");
-    fillR(16, 32, 4, 7, "#1b1626");
-    fillR(9, 32, 2, 6, "#2c243b");
-    fillR(17, 32, 2, 6, "#2c243b");
-    fillR(7, 37, 5, 3, "#3b2722");
-    fillR(16, 37, 6, 3, "#3b2722");
-    fillR(8, 37, 3, 2, "#543830");
-    fillR(17, 37, 4, 2, "#543830");
-    fillR(7, 39, 5, 1, "#1c1314");
-    fillR(16, 39, 6, 1, "#1c1314");
-
-    // Dół rozciętego, lekko postrzępionego płaszcza wędrowca
-    fillR(6, 26, 16, 8, "#1b172b");
-    fillR(7, 25, 14, 8, "#292340");
-    fillR(10, 26, 8, 7, "#383057");
-    // Fałdy i cienie płaszcza
-    fillR(8, 28, 1, 6, "#161224");
-    fillR(13, 27, 2, 7, "#1e1930");
-    fillR(19, 28, 1, 6, "#161224");
-    ditherR(7, 32, 14, 2, "#292340", "#1b172b");
-    setPx(6, 34, "#1b172b"); setPx(9, 34, "#292340"); setPx(18, 34, "#292340"); setPx(21, 34, "#1b172b");
-
-    // Korpus płaszcza i peleryna na ramionach
-    fillR(5, 16, 18, 11, "#1d182e");
-    fillR(6, 15, 16, 11, "#2f284a");
-    fillR(9, 16, 10, 10, "#413863");
-    fillR(11, 17, 6, 8, "#51477a");
-    // Ramiona i rękawy
-    fillR(4, 17, 3, 10, "#241e38");
-    fillR(21, 17, 3, 10, "#241e38");
-    fillR(5, 18, 2, 8, "#352d52");
-    fillR(21, 18, 2, 8, "#352d52");
-    // Rękawiczki
-    fillR(4, 26, 3, 3, "#3d2a26");
-    fillR(21, 26, 3, 3, "#3d2a26");
-    setPx(5, 26, "#573d36"); setPx(22, 26, "#573d36");
-
-    // Skórzany pas z mosiężną klamrą
-    fillR(6, 25, 16, 2, "#3d251e");
-    fillR(7, 25, 14, 1, "#57362b");
-    fillR(12, 24, 4, 3, "#c49b4d");
-    fillR(13, 25, 2, 1, "#f2d283");
-
-    // Czerwony szal (fałdy + zwisający ogon z frędzlami)
-    fillR(6, 13, 16, 4, "#7a1f30");
-    fillR(7, 13, 14, 3, "#a82f44");
-    fillR(9, 13, 10, 2, "#cc4358");
-    fillR(8, 15, 12, 1, "#631826");
-    // Ogon szala po lewej stronie
-    fillR(6, 16, 4, 8, "#872335");
-    fillR(7, 16, 2, 7, "#b8354b");
-    fillR(6, 23, 4, 2, "#631826");
-    setPx(6, 25, "#a82f44"); setPx(8, 25, "#a82f44"); setPx(9, 24, "#cc4358");
-
-    // Twarz i szyja (cieniowanie kości policzkowych)
-    fillR(9, 5, 11, 9, "#e8dcd0");
-    fillR(9, 12, 11, 2, "#cfbfb0");
-    fillR(9, 6, 2, 7, "#d6c6b8");
-    setPx(19, 11, "#cfbfb0"); setPx(10, 13, "#baa89a");
-
-    // Oczy z głębią i jasnym błyskiem + brwi
-    fillR(12, 8, 2, 1, "#2b2238");
-    fillR(17, 8, 2, 1, "#2b2238");
-    fillR(12, 9, 2, 3, "#141021");
-    fillR(17, 9, 2, 3, "#141021");
-    setPx(12, 9, "#6d6087");
-    setPx(17, 9, "#6d6087");
-
-    // Włosy i gotycki kaptur opadający na skronie
-    fillR(7, 2, 14, 4, "#171324");
-    fillR(8, 3, 12, 3, "#26203b");
-    fillR(10, 3, 8, 2, "#383057");
-    fillR(7, 5, 3, 8, "#171324");
-    fillR(8, 5, 2, 6, "#26203b");
-    fillR(19, 5, 2, 6, "#171324");
-    // Kosmyki grzywki
-    setPx(10, 6, "#1d182e"); setPx(11, 6, "#26203b"); setPx(14, 6, "#1d182e"); setPx(18, 6, "#1d182e");
-  });
-
-  function drawPlayerStatic(targetCtx, cx, footY, scale = 1, facing = 1) {
-    targetCtx.save();
-    targetCtx.imageSmoothingEnabled = false;
-    targetCtx.translate(Math.round(cx), Math.round(footY));
-    targetCtx.scale(facing * scale, scale);
-    // Miękki pikselowy cień u stóp
-    targetCtx.fillStyle = "rgba(0,0,0,0.44)";
-    targetCtx.fillRect(-18, -5, 36, 8);
-    targetCtx.fillStyle = "rgba(0,0,0,0.24)";
-    targetCtx.fillRect(-22, -3, 44, 5);
-    targetCtx.drawImage(playerSpriteCanvas, -28, -81, 56, 84);
-    targetCtx.restore();
+  function drawGroundShadow(targetCtx, cx, footY, rx, ry) {
+    const x = Math.round(cx);
+    const y = Math.round(footY);
+    targetCtx.fillStyle = "rgba(0, 0, 0, 0.42)";
+    targetCtx.fillRect(Math.round(x - rx), Math.round(y - ry), Math.round(rx * 2), Math.round(ry * 2));
+    targetCtx.fillStyle = "rgba(0, 0, 0, 0.22)";
+    targetCtx.fillRect(Math.round(x - rx * 1.22), Math.round(y - ry * 0.65), Math.round(rx * 2.44), Math.round(ry * 1.3));
   }
 
-  // Szczegółowy statyczny pixel-art Babci (siatka 28x42 @ 2x = 56x84 px)
-  const grandmaSpriteCanvas = buildPixelGridSprite(28, 42, ({ setPx, fillR, ditherR }) => {
-    // Buciki
-    fillR(9, 37, 4, 3, "#261b24");
-    fillR(15, 37, 4, 3, "#261b24");
-    setPx(10, 38, "#c49b4d"); setPx(16, 38, "#c49b4d");
+  function drawPlayerWorld(targetCtx, cx, footY) {
+    drawGroundShadow(targetCtx, cx, footY - 1, 18, 4);
+    drawAvatar(targetCtx, "player", cx, footY, 1.25, {
+      dirRow: player.dirRow,
+      frameIdx: player.moving ? player.animFrame : AVATAR_SPECS.player.idleFrame,
+      subtleBob: !player.moving,
+      phase: 0
+    });
+  }
 
-    // Plisowana suknia
-    fillR(5, 19, 18, 19, "#31243d");
-    fillR(6, 18, 16, 19, "#443454");
-    fillR(8, 19, 12, 18, "#564369");
-    // Pionowe fałdy sukni i koronkowy dół
-    fillR(7, 22, 1, 15, "#281d33");
-    fillR(20, 22, 1, 15, "#281d33");
-    ditherR(6, 36, 16, 2, "#cfc5b6", "#443454");
-
-    // Biały lniany fartuch z kieszonką i wiązaniem
-    fillR(9, 22, 10, 14, "#bfb5a6");
-    fillR(10, 22, 8, 13, "#dfd6c7");
-    fillR(11, 23, 6, 11, "#ede5d8");
-    fillR(9, 21, 10, 2, "#cfc5b6");
-    // Kieszonka i fałdki
-    fillR(12, 28, 4, 4, "#cfc5b6");
-    fillR(12, 28, 4, 1, "#a69b8c");
-
-    // Dziergana chusta na ramionach z frędzlami i złotą broszką
-    fillR(5, 14, 18, 8, "#633547");
-    fillR(6, 14, 16, 7, "#82495f");
-    ditherR(7, 15, 14, 5, "#995a72", "#754155");
-    // Złożone dłonie z przodu
-    fillR(11, 20, 6, 3, "#e3d1be");
-    fillR(12, 21, 4, 1, "#c7b19d");
-    // Broszka pod szyją
-    fillR(13, 15, 2, 2, "#e8c06b");
-    setPx(13, 15, "#fff0bd");
-
-    // Twarz z ciepłym cieniowaniem
-    fillR(9, 6, 10, 9, "#e6d4c3");
-    fillR(9, 13, 10, 2, "#cbb4a0");
-    fillR(10, 12, 2, 1, "#d9a5a0"); // delikatny rumieniec
-    fillR(16, 12, 2, 1, "#d9a5a0");
-    fillR(12, 13, 4, 1, "#a67e72"); // łagodny uśmiech
-
-    // Siwy kok i pasma włosów ze złotą spinką
-    fillR(10, 1, 8, 4, "#9d97a6");
-    fillR(11, 1, 6, 3, "#c4bfc9");
-    fillR(12, 2, 4, 1, "#e3dfe8");
-    setPx(17, 2, "#d9b368"); setPx(18, 1, "#f2d283");
-    fillR(7, 4, 14, 4, "#b2acb8");
-    fillR(8, 4, 12, 3, "#d2cdd9");
-    fillR(7, 7, 2, 5, "#a6a0ad");
-    fillR(19, 7, 2, 5, "#a6a0ad");
-
-    // Okrągłe mosiężne okulary z błyskiem w szkłach
-    fillR(9, 9, 4, 3, "#473b4f");
-    fillR(15, 9, 4, 3, "#473b4f");
-    fillR(13, 10, 2, 1, "#c7a35a");
-    fillR(10, 10, 2, 2, "#a3cbe6");
-    fillR(16, 10, 2, 2, "#a3cbe6");
-    setPx(10, 10, "#e6f5ff");
-    setPx(16, 10, "#e6f5ff");
-  });
-
-  function drawGrandmaStatic(targetCtx, cx, footY, scale = 1) {
-    targetCtx.save();
-    targetCtx.imageSmoothingEnabled = false;
-    targetCtx.translate(Math.round(cx), Math.round(footY));
-    targetCtx.scale(scale, scale);
-    targetCtx.fillStyle = "rgba(0,0,0,0.44)";
-    targetCtx.fillRect(-18, -5, 36, 8);
-    targetCtx.fillStyle = "rgba(0,0,0,0.24)";
-    targetCtx.fillRect(-22, -3, 44, 5);
-    targetCtx.drawImage(grandmaSpriteCanvas, -28, -81, 56, 84);
-    targetCtx.restore();
+  function drawGrandmaWorld(targetCtx, cx, footY, flipX = false) {
+    drawGroundShadow(targetCtx, cx, footY - 1, 20, 4);
+    drawAvatar(targetCtx, "grandma", cx, footY, 1.2, {
+      flipX,
+      phase: 0.2
+    });
   }
 
   // Dymek czatu z łamaniem tekstu (czcionka VT323, statyczny)
@@ -766,14 +877,80 @@
     }
     const nameL = rightName.toLowerCase();
     const titleL = title.toLowerCase();
-    if (rightPortrait === spritePaths.foolProlog || nameL.includes("głup")) return "fool";
-    if (rightPortrait === spritePaths.hunter || nameL.includes("myśliw")) return "hunter";
-    if (rightPortrait === spritePaths.wolf || nameL.includes("wilk")) return "wolf";
-    if (rightPortrait === spritePaths.kapturek || nameL.includes("kapturek")) return "kapturek";
+    if (rightPortrait === "foolProlog" || nameL.includes("głup")) return "fool";
+    if (rightPortrait === "hunter" || nameL.includes("myśliw")) return "hunter";
+    if (rightPortrait === "wolf" || nameL.includes("wilk")) return "wolf";
+    if (rightPortrait === "kapturek" || nameL.includes("kapturek")) return "kapturek";
     if (rightPortrait === "grandma" || nameL.includes("babci")) return "grandma";
     if (titleL.includes("biurko")) return "desk";
     if (titleL.includes("księga")) return "book";
     return "default";
+  }
+
+  function renderModalPortraits() {
+    if (!modalOpen || !modalPortraitKey) return;
+
+    const pCtx = portraitLeftCanvas.getContext("2d");
+    pCtx.imageSmoothingEnabled = false;
+    pCtx.clearRect(0, 0, portraitLeftCanvas.width, portraitLeftCanvas.height);
+    drawAvatar(pCtx, "playerProlog", portraitLeftCanvas.width / 2, portraitLeftCanvas.height - 2, 2, {
+      phase: 0
+    });
+
+    const rCtx = portraitRightCanvas.getContext("2d");
+    rCtx.imageSmoothingEnabled = false;
+    rCtx.clearRect(0, 0, portraitRightCanvas.width, portraitRightCanvas.height);
+    const rx = portraitRightCanvas.width / 2;
+    const ry = portraitRightCanvas.height - 2;
+
+    if (modalPortraitKey === "foolProlog") {
+      drawAvatar(rCtx, "foolProlog", rx, ry, 2, { phase: 0.35 });
+    } else if (modalPortraitKey === "grandma") {
+      // Babcia na oryginalnym arkuszu patrzy w prawo — odwracamy ją twarzą do gracza
+      drawAvatar(rCtx, "grandma", rx, ry, 2, { flipX: true, phase: 0.35 });
+    } else if (modalPortraitKey === "hunter") {
+      drawAvatar(rCtx, "hunter", rx, ry, 2, {
+        dirRow: DIR_ROW.down_left,
+        frameIdx: AVATAR_SPECS.hunter.idleFrame,
+        subtleBob: true,
+        phase: 0.35
+      });
+    } else if (modalPortraitKey === "wolf") {
+      drawAvatar(rCtx, "wolf", rx, ry - 4, 2, {
+        dirRow: DIR_ROW.down_left,
+        frameIdx: AVATAR_SPECS.wolf.idleFrame,
+        subtleBob: true,
+        phase: 0.35
+      });
+    } else if (modalPortraitKey === "kapturek") {
+      drawAvatar(rCtx, "kapturek", rx, ry, 2, {
+        dirRow: DIR_ROW.down_left,
+        frameIdx: AVATAR_SPECS.kapturek.idleFrame,
+        subtleBob: true,
+        phase: 0.35
+      });
+      if (forestState && forestState.kapturekState === "devourer") {
+        // Widoczne wilcze futro na portrecie Pożeraczki
+        rCtx.fillStyle = "#3f3c4a";
+        rCtx.fillRect(Math.round(rx - 26), Math.round(ry - 96), 52, 20);
+        rCtx.fillStyle = "#5d586b";
+        rCtx.fillRect(Math.round(rx - 22), Math.round(ry - 102), 44, 10);
+        rCtx.fillStyle = "#3f3c4a";
+        rCtx.fillRect(Math.round(rx - 18), Math.round(ry - 114), 8, 12);
+        rCtx.fillRect(Math.round(rx + 10), Math.round(ry - 114), 8, 12);
+        rCtx.fillStyle = "#b81f36";
+        rCtx.fillRect(Math.round(rx - 16), Math.round(ry - 78), 6, 10);
+        rCtx.fillRect(Math.round(rx + 10), Math.round(ry - 74), 6, 9);
+      }
+    } else if (AVATAR_SPECS[modalPortraitKey]) {
+      const spec = AVATAR_SPECS[modalPortraitKey];
+      drawAvatar(rCtx, modalPortraitKey, rx, ry, 2, {
+        dirRow: spec.type === "walk8" ? DIR_ROW.down_left : 0,
+        frameIdx: spec.type === "walk8" ? spec.idleFrame : undefined,
+        subtleBob: spec.type === "walk8",
+        phase: 0.35
+      });
+    }
   }
 
   function renderModalBodyBlocks(bodyText, speakerName) {
@@ -860,8 +1037,11 @@
   }) {
     modalOpen = true;
     modalDismissable = dismissable;
+    modalPortraitKey = rightPortrait || null;
     activeBubble = null;
     controlsHintEl.classList.add("hidden");
+    player.moving = false;
+    player.animFrame = AVATAR_SPECS.player.idleFrame;
 
     const resolvedTheme = inferModalTheme({ title, rightPortrait, rightName, orb, theme });
     modalCardEl.dataset.theme = resolvedTheme;
@@ -873,34 +1053,13 @@
     modalTitleEl.textContent = title;
     modalEscHintEl.classList.toggle("hidden", !dismissable);
 
-    // Portrety dwupostaciowe (Gracz po lewej, Rozmówca po prawej)
+    // Animowane portrety dwupostaciowe (Gracz po lewej, Rozmówca po prawej)
     if (rightPortrait) {
       modalPortraitsEl.classList.remove("hidden");
-      const pCtx = portraitLeftCanvas.getContext("2d");
-      pCtx.imageSmoothingEnabled = false;
-      pCtx.clearRect(0, 0, portraitLeftCanvas.width, portraitLeftCanvas.height);
-      drawPlayerStatic(pCtx, 80, 182, 2.25, 1);
-
       portraitRightNameEl.textContent = rightName;
-      // Myśliwy na oryginalnym sprite'cie patrzy w prawo — odwracamy go twarzą do gracza
-      const shouldFlipRight = rightPortrait === spritePaths.hunter;
-      portraitRightSlotEl.classList.toggle("flip-sprite", shouldFlipRight);
-
-      if (rightPortrait === "grandma") {
-        portraitRightImg.classList.add("hidden");
-        portraitRightCanvas.classList.remove("hidden");
-        const gCtx = portraitRightCanvas.getContext("2d");
-        gCtx.imageSmoothingEnabled = false;
-        gCtx.clearRect(0, 0, portraitRightCanvas.width, portraitRightCanvas.height);
-        drawGrandmaStatic(gCtx, 80, 182, 2.25);
-      } else {
-        portraitRightCanvas.classList.add("hidden");
-        portraitRightImg.classList.remove("hidden");
-        portraitRightImg.src = rightPortrait;
-      }
+      renderModalPortraits();
     } else {
       modalPortraitsEl.classList.add("hidden");
-      portraitRightSlotEl.classList.remove("flip-sprite");
     }
 
     // Kula zakończenia
@@ -967,26 +1126,195 @@
 
   function closeModal() {
     modalOpen = false;
+    modalPortraitKey = null;
     modalChoiceHandlers = [];
     modalEl.classList.add("hidden");
-    if (scene !== "prologue") {
+    if (scene !== "prologue" && !cutsceneOpen) {
       controlsHintEl.classList.remove("hidden");
     }
   }
 
   // ============================================================================
+  // PEŁNOEKRANOWE SCENY KONSEKWENCJI I ZAKOŃCZEŃ (CG)
+  // Automatycznie ładują ../assets/scenes/<sceneId>.png, a do czasu ich dodania
+  // wyświetlają dedykowaną, gotycką ilustrację pixel-art jako podgląd.
+  // ============================================================================
+  function renderFallbackCutsceneArt(sceneId, tone = "crimson") {
+    const g = cutsceneCanvas.getContext("2d");
+    const w = cutsceneCanvas.width;
+    const h = cutsceneCanvas.height;
+    g.imageSmoothingEnabled = false;
+    const px = (x, y, rw, rh, col) => {
+      g.fillStyle = col;
+      g.fillRect(Math.round(x), Math.round(y), Math.round(rw), Math.round(rh));
+    };
+
+    // Baza tła zależna od tonu sceny
+    const bgTop = tone === "gold" ? "#17111c" : tone === "blue" ? "#0a1321" : "#170911";
+    const bgMid = tone === "gold" ? "#291c26" : tone === "blue" ? "#13243b" : "#2b0d19";
+    const moonCol = tone === "gold" ? "#f5d78c" : tone === "blue" ? "#9edbf7" : "#d94356";
+
+    px(0, 0, w, h, bgTop);
+    px(0, 70, w, 170, bgMid);
+    px(0, 215, w, 145, "#0d0912");
+
+    // Księżyc i poświata za pniami drzew
+    drawPixelHalo(g, 320, 108, 92, tone === "crimson" ? "rgba(217, 67, 86, 0.14)" : tone === "blue" ? "rgba(105, 198, 240, 0.14)" : "rgba(240, 200, 105, 0.14)");
+    drawPixelHalo(g, 320, 108, 44, moonCol);
+
+    // Sylwetki martwych drzew w tle
+    const treeXs = [36, 92, 152, 210, 428, 488, 548, 602];
+    for (let i = 0; i < treeXs.length; i++) {
+      const tx = treeXs[i];
+      const tw = 16 + (i % 3) * 6;
+      px(tx, 0, tw, 240, "#09060e");
+      px(tx - 18, 20 + (i % 3) * 18, tw + 36, 26, "#0b0812");
+      px(tx - 10, 56 + (i % 2) * 20, tw + 24, 14, "#0d0914");
+    }
+
+    // Dedykowana kompozycja dla każdej sceny konsekwencji
+    if (sceneId === "kapturek_futro_wilka" || sceneId === "ending_kapturek_karmazyn_pozeraczka") {
+      // Kałuża krwi i porzucone resztki wilczego cienia na ziemi
+      drawPixelHalo(g, 320, 224, 110, "rgba(156, 24, 42, 0.25)");
+      px(210, 218, 220, 14, "#3b0b15");
+      px(248, 222, 140, 8, "#6e1324");
+      // Sylwetka Czerwonego Kapturka w zarzuconym wilczym futrze (centralna kompozycja)
+      drawAvatar(g, "kapturek", 320, 222, 2.6, { dirRow: DIR_ROW.down, frameIdx: 1 });
+      // Wilcze futro i łeb zarzucone na ramiona Kapturka
+      px(286, 108, 68, 28, "#3e3c47");
+      px(292, 102, 56, 18, "#585566");
+      px(282, 128, 18, 48, "#474452");
+      px(340, 128, 18, 48, "#474452");
+      // Wilcze uszy nad czerwonym kapturem + żarzące oczy w cieniu
+      px(294, 92, 10, 14, "#3e3c47");
+      px(336, 92, 10, 14, "#3e3c47");
+      px(308, 114, 5, 3, "#ff5c72");
+      px(327, 114, 5, 3, "#ff5c72");
+      // Krwawe krople na białej sukience i futrze
+      px(302, 146, 6, 10, "#b81f36");
+      px(328, 154, 8, 12, "#99172b");
+      px(296, 178, 10, 6, "#851324");
+      // Opadające szkarłatne płatki / iskry
+      for (let i = 0; i < 18; i++) {
+        px(160 + ((i * 53) % 320), 40 + ((i * 37) % 165), 4, 3, i % 2 === 0 ? "#d93b50" : "#f07a88");
+      }
+    } else if (sceneId === "wilk_rozszarpuje_kapturka") {
+      px(210, 212, 220, 18, "#450d17");
+      px(250, 216, 140, 10, "#7a1628");
+      // Porzucony czerwony kaptur i koszyk na ziemi
+      px(244, 200, 38, 16, "#b8283c");
+      px(252, 196, 22, 8, "#d94356");
+      px(296, 198, 26, 18, "#8c6139");
+      px(300, 194, 18, 6, "#c4945e");
+      // Górujący Wilk nad rozdartym szkarłatem
+      drawAvatar(g, "wolf", 374, 216, 2.2, { dirRow: DIR_ROW.down_left, frameIdx: 0 });
+    } else if (sceneId === "poswiecenie_patrika") {
+      // Miękkie światło polany i krwawy pakt z Wilkiem
+      drawPixelHalo(g, 320, 206, 96, "rgba(180, 48, 64, 0.16)");
+      px(278, 210, 84, 10, "#4f131f");
+      drawAvatar(g, "playerProlog", 232, 218, 2.1, { phase: 0 });
+      drawAvatar(g, "wolf", 392, 216, 2.15, { dirRow: DIR_ROW.left, frameIdx: 0 });
+      // Kilka szarych kępek futerka unoszących się w powietrzu
+      for (let i = 0; i < 12; i++) {
+        px(280 + ((i * 29) % 90), 150 + ((i * 19) % 55), 4, 3, "#cfd4de");
+      }
+    } else if (sceneId === "zdemaskowanie_mysliwego" || sceneId === "ending_kapturek_blekit_prawda") {
+      // Chłodne błękitne światło prawdy i pękający Żółty Znak
+      drawPixelHalo(g, 320, 144, 78, "rgba(77, 184, 232, 0.2)");
+      // Subtelny pęknięty symbol Żółtego Znaku w niebie
+      px(318, 70, 4, 52, "rgba(240, 204, 102, 0.45)");
+      px(300, 86, 40, 4, "rgba(240, 204, 102, 0.45)");
+      px(306, 108, 28, 4, "rgba(240, 204, 102, 0.35)");
+      drawAvatar(g, "playerProlog", 230, 220, 2.1, { phase: 0 });
+      drawAvatar(g, "hunter", 412, 220, 2.0, { dirRow: DIR_ROW.down_left, frameIdx: 1 });
+      drawAvatar(g, "wolf", 316, 224, 1.85, { dirRow: DIR_ROW.right, frameIdx: 0 });
+    } else if (sceneId === "ending_kapturek_karmazyn_rzez") {
+      // Łuna ognia za lasem i piętno Kulawego
+      drawPixelHalo(g, 320, 190, 150, "rgba(204, 48, 56, 0.26)");
+      px(170, 210, 300, 16, "#4d0e19");
+      drawAvatar(g, "hunter", 380, 218, 2.15, { dirRow: DIR_ROW.down_left, frameIdx: 1 });
+      drawAvatar(g, "playerProlog", 252, 222, 2.1, { phase: 0 });
+      for (let i = 0; i < 28; i++) {
+        px(120 + ((i * 47) % 400), 60 + ((i * 29) % 150), 3, 3, i % 2 === 0 ? "#ff9152" : "#ff5266");
+      }
+    } else {
+      // Domyślna scena Chatki Babci / Złotej Legendy / Wolności Wilka
+      g.drawImage(grandmaCottageCanvas, 202, 22, 236, 224);
+      drawAvatar(g, "grandma", 268, 224, 1.85, { phase: 0.2 });
+      drawAvatar(g, "kapturek", 374, 224, 1.95, { dirRow: DIR_ROW.down_left, frameIdx: 1 });
+    }
+  }
+
+  function openSceneCutscene({ sceneId, badge = "KONSEKWENCJA", title, caption, tone = "crimson", onContinue = null }) {
+    cutsceneOpen = true;
+    cutsceneOnContinue = onContinue;
+    activeBubble = null;
+    controlsHintEl.classList.add("hidden");
+    player.moving = false;
+    player.animFrame = AVATAR_SPECS.player.idleFrame;
+
+    cutsceneEl.dataset.tone = tone;
+    cutsceneBadgeEl.textContent = badge;
+    cutsceneTitleEl.textContent = title;
+    cutsceneCaptionEl.textContent = caption;
+    cutsceneAssetHintEl.textContent = "";
+
+    // Najpierw przygotuj fallback pixel-art, a równolegle sprawdź, czy istnieje dedykowany plik PNG
+    renderFallbackCutsceneArt(sceneId, tone);
+    cutsceneCanvas.classList.remove("hidden");
+    cutsceneImg.classList.add("hidden");
+
+    const imgPath = `${ASSETS_ROOT}/scenes/${sceneId}.png`;
+    cutsceneImg.onload = () => {
+      if (!cutsceneOpen) return;
+      cutsceneImg.classList.remove("hidden");
+      cutsceneCanvas.classList.add("hidden");
+      cutsceneAssetHintEl.textContent = "";
+    };
+    cutsceneImg.onerror = () => {
+      if (!cutsceneOpen) return;
+      cutsceneImg.classList.add("hidden");
+      cutsceneCanvas.classList.remove("hidden");
+      cutsceneAssetHintEl.textContent = `Podgląd tymczasowy — docelowa grafika: assets/scenes/${sceneId}.png`;
+    };
+    cutsceneImg.src = imgPath;
+
+    cutsceneEl.classList.remove("hidden");
+  }
+
+  function closeSceneCutscene() {
+    if (!cutsceneOpen) return;
+    const cb = cutsceneOnContinue;
+    cutsceneOpen = false;
+    cutsceneOnContinue = null;
+    cutsceneEl.classList.add("hidden");
+    if (cb) {
+      cb();
+    } else if (!modalOpen && scene !== "prologue") {
+      controlsHintEl.classList.remove("hidden");
+    }
+  }
+
+  cutsceneContinueBtn.addEventListener("click", closeSceneCutscene);
+
+  // ============================================================================
   // SCENA 1: PROLOG (Gracz z lewej, Głupiec z prawej, dymki nad postaciami)
   // ============================================================================
   const prologueLines = [
-    { speaker: "fool", text: "W końcu otworzyłeś oczy. Nie szukaj tu gotowego scenariusza — wchodzisz w nieznane." },
-    { speaker: "player", text: "Kim jesteś? I co to za miejsce?" },
-    { speaker: "fool", text: "Jestem Głupcem. A za mną rozciąga się Biblioteka starych, wyblakłych baśni." },
-    { speaker: "fool", text: "Zanim zapytasz o drogę powrotną... Twoja dusza jest u mnie." },
-    { speaker: "player", text: "Oddaj mi ją." },
-    { speaker: "fool", text: "Odzyskasz ją, jeśli zapłacisz cenę. Przez dekady baśnie osłabły i straciły swoją prawdziwą twarz." },
-    { speaker: "fool", text: "Wejdziesz w nie i przyniesiesz mi ich Rdzeń — Kulę, której kolor zależy od tego, jak domkniesz historię." },
-    { speaker: "player", text: "Mam coś poświęcić, żeby odzyskać duszę?" },
-    { speaker: "fool", text: "Tak działa ten świat. Chodź — w Bibliotece czeka już pierwsza księga." }
+    { speaker: "fool", text: "Spokojnie... nie próbuj jeszcze chwytać oddechu. Płuca pamiętają powietrze dłużej, niż ciało pamięta życie." },
+    { speaker: "player", text: "Nie czuję zimna. Tylko popiół na języku... Czy to już po wszystkim?" },
+    { speaker: "fool", text: "Po wszystkim — i tuż przed pierwszym aktem. Umarłeś w świecie z krwi i kości, Wędrowcze. Twoja pamięć rozsypała się po drodze jak stary papier." },
+    { speaker: "player", text: "Kim jesteś? I dlaczego nie widzę, gdzie kończą się te regały?" },
+    { speaker: "fool", text: "Nazywają mnie Głupcem. Zerową kartą, od której zaczyna się każda podróż... albo każde koło. A za moimi plecami gnije Biblioteka na Granicy." },
+    { speaker: "fool", text: "Zanim spytasz, co trzymam za pazuchą — tak, mam to, czego szukasz. Twoja dusza jest u mnie. A raczej to, co z niej zostało, gdy pękła na siedem skaz." },
+    { speaker: "player", text: "Na siedem? Mówisz zagadkami. Jeśli mam tu dług, nazwij cenę wprost." },
+    { speaker: "fool", text: "Lubię konkretnych aktorów. Twoja dusza wsiąkła w siedem starych, niedokończonych ksiąg — siedem baśni, które wyblakły i zdziczały bez prawdziwego finału." },
+    { speaker: "fool", text: "Siedem opowieści. Siedem grzechów, które nie chcą umrzeć: Obsesja, Głód, Chciwość, Zazdrość, Gniew, Apatia i Pycha. Każda utknęła tuż przed ostatnim zdaniem." },
+    { speaker: "player", text: "Chcesz, żebym wszedł w cudze bajki i dokończył je za ciebie?" },
+    { speaker: "fool", text: "Nie za mnie — dla siebie. Dopisz im finał własnym ostrzem, krwią lub prawdą, i przynieś mi ich siedem Rdzeni. Kolor każdej Kuli zdradzi, jaką cenę zapłaciłeś." },
+    { speaker: "fool", text: "Przynieś mi wszystkie siedem, a złożę cię z powrotem i otworzę drzwi do świata żywych. Przecież Głupiec nigdy nie kłamie — czasem tylko nie dopowiada." },
+    { speaker: "player", text: "Brzmi jak pułapka. Ale skoro tam, skąd przyszedłem, została tylko ciemność... gdzie jest pierwsza księga?" },
+    { speaker: "fool", text: "Pachnie mokrą ziemią, żelazem i czerwienią. Schowała się w głębi Skrzydła Zachodniego — idź między regały, dopóki atrament nie zacznie krwawić. Kurtyna w górę." }
   ];
 
   let prologueIdx = 0;
@@ -1145,14 +1473,16 @@
       rect(leftX - 66, floorY - 2, 132, 4, "rgba(184, 202, 250, 0.42)");
     }
 
-    drawPlayerStatic(ctx, leftX, floorY, 2.9, 1);
-    drawSprite(sprites.foolProlog, rightX, floorY, 240, 270, false);
+    drawGroundShadow(ctx, leftX, floorY, 54, 10);
+    drawGroundShadow(ctx, rightX, floorY, 74, 11);
+    drawAvatar(ctx, "playerProlog", leftX, floorY, 3.7, { phase: 0 });
+    drawAvatar(ctx, "foolProlog", rightX, floorY, 4.0, { phase: 0.4 });
 
     const progress = `${Math.min(prologueIdx + 1, prologueLines.length)} / ${prologueLines.length} ▸`;
     if (current.speaker === "fool") {
-      drawSpeechBubble(rightX, floorY - 282, current.text, "Głupiec", 530, { progress });
+      drawSpeechBubble(rightX, floorY - 284, current.text, "Głupiec", 530, { progress });
     } else {
-      drawSpeechBubble(leftX, floorY - 246, current.text, "Ty", 450, { progress });
+      drawSpeechBubble(leftX, floorY - 252, current.text, "Ty", 450, { progress });
     }
   }
 
@@ -1354,7 +1684,7 @@
   }
 
   // ============================================================================
-  // SCENA 2: BIBLIOTEKA (2880 x 1280, kamera śledzi postać, 1 + 10 ksiąg)
+  // SCENA 2: BIBLIOTEKA (2880 x 1280, kamera śledzi postać, 7 Ksiąg Grzechów)
   // ============================================================================
   const player = {
     x: 1440,
@@ -1362,7 +1692,11 @@
     w: 32,
     h: 20,
     baseSpeed: 230,
-    facing: 1
+    facing: 1,
+    dirRow: DIR_ROW.down,
+    moving: false,
+    animElapsed: 0,
+    animFrame: AVATAR_SPECS.player.idleFrame
   };
 
   const camera = { x: 0, y: 0 };
@@ -1372,7 +1706,16 @@
   // SYSTEM ŚLADU GRACZA I PODĄŻAJĄCYCH TOWARZYSZY
   // ============================================================================
   let playerTrail = [];
-  const libWolfFollower = { active: false, x: 0, y: 0, facing: 1 };
+  const libWolfFollower = {
+    active: false,
+    x: 0,
+    y: 0,
+    facing: 1,
+    dirRow: DIR_ROW.right,
+    moving: false,
+    animElapsed: 0,
+    animFrame: AVATAR_SPECS.wolf.idleFrame
+  };
 
   function resetPlayerTrail(x, y, backDx = -1, backDy = 0, seedDist = 0) {
     playerTrail = [{ x, y }];
@@ -1435,15 +1778,24 @@
     return playerTrail[playerTrail.length - 1];
   }
 
-  function activateFollower(follower, startX, startY, facing = 1) {
+  function activateFollower(follower, startX, startY, facing = 1, avatarKey = "wolf") {
+    const spec = AVATAR_SPECS[avatarKey];
     follower.active = true;
     follower.x = startX;
     follower.y = startY;
     follower.facing = facing;
+    follower.dirRow = facing >= 0 ? DIR_ROW.right : DIR_ROW.left;
+    follower.moving = false;
+    follower.animElapsed = 0;
+    follower.animFrame = spec?.idleFrame ?? 0;
   }
 
-  function updateFollower(follower, targetDist, dt, otherFollowers = [], clampPosFn = null) {
+  function updateFollower(follower, targetDist, dt, otherFollowers = [], clampPosFn = null, avatarKey = "wolf") {
     if (!follower.active) return;
+
+    const spec = AVATAR_SPECS[avatarKey] || AVATAR_SPECS.wolf;
+    const prevX = follower.x;
+    const prevY = follower.y;
 
     const trailLen = getTrailTotalLength();
     let tx;
@@ -1508,6 +1860,29 @@
         follower.facing = mx > 0 ? 1 : -1;
       }
     }
+
+    const movedDx = follower.x - prevX;
+    const movedDy = follower.y - prevY;
+    const movedDist = Math.hypot(movedDx, movedDy);
+    if (movedDist > 0.35) {
+      follower.dirRow = vectorToDirRow(movedDx, movedDy, follower.dirRow);
+      if (!follower.moving) {
+        follower.moving = true;
+        follower.animElapsed = 0;
+        follower.animFrame = ((spec.idleFrame ?? 0) + 1) % spec.frames;
+      } else {
+        const speedRatio = Math.max(0.75, Math.min(1.45, (movedDist / Math.max(dt, 0.001)) / 210));
+        follower.animElapsed += dt * spec.fps * speedRatio;
+        while (follower.animElapsed >= 1) {
+          follower.animElapsed -= 1;
+          follower.animFrame = (follower.animFrame + 1) % spec.frames;
+        }
+      }
+    } else {
+      follower.moving = false;
+      follower.animElapsed = 0;
+      follower.animFrame = spec.idleFrame ?? 0;
+    }
   }
 
   function getPlayerSpeed() {
@@ -1557,9 +1932,9 @@
     h: 44,
     lineIdx: 0,
     preLines: [
-      "Zdobądź mi Kulę z księgi Czerwonego Kapturka, a odzyskasz swoją duszę.",
-      "Czerwona księga leży w głównej nawie. Pamiętaj — nic nie jest tam za darmo.",
-      "Wróć dopiero wtedy, gdy domkniesz historię lasu. Wtedy porozmawiamy."
+      "Szukasz pierwszej księgi? Pójdź w głąb Skrzydła Zachodniego — tam, gdzie regały pachną mokrym mchem i żelazem.",
+      "Siedem tomów, siedem skaz. Sześć wciąż śpi pod pieczęcią, ale Czerwony Kapturek już szarpie własne kartki.",
+      "Nie ufaj w lesie nikomu, kto mówi o litości. Dopisz jej finał, a potem usiądziemy do prawdziwej rozmowy."
     ]
   };
 
@@ -1570,29 +1945,102 @@
     h: 54
   };
 
+  // Krata do podziemnego Lochu Biblioteki (Archiwum Południowe)
+  const libDungeon = {
+    x: 1740,
+    y: 1015,
+    w: 84,
+    h: 44
+  };
+
   const libBooks = [
     {
       id: "red",
-      title: "Czerwony Kapturek",
+      title: "Księga I — Czerwony Kapturek",
+      sin: "Nieczystość / Obsesja",
       active: true,
-      x: 1440,
-      y: 660,
-      color: "#b83042",
+      x: 350,
+      y: 960,
+      color: "#9e2032",
       accent: "#f2ca7e",
       discovered: false,
       description:
-        "Księga otwiera się na pierwszej stronie z zapachem wilgotnego lasu i popiołu.\n\nWewnątrz czeka labirynt ścieżek, 3 polany, Zając Patrik, Wilk, Myśliwy, Czerwony Kapturek i Chatka Babci w najdalszym punkcie."
+        "Grzbiet księgi jest ciepły jak świeżo zdarta skóra, a z otwartych kart bije zapach żywicy, wina i starej krwi. Na marginesie ktoś wydrapał ledwie widoczny, żółty znak.\n\n" +
+        "Grzech: NIECZYSTOŚĆ (Obsesja i Pochłonięcie).\n" +
+        "Wewnątrz czeka gęsty, zamglony labirynt lasu, trzy polany, drżący Zając Patrik, wygłodniały Wilk, Myśliwy o zimnych oczach, dziewczyna w szkarłatnym kapturze i Chatka Babci na krańcu mroku."
     },
-    { id: "f1", title: "Księga I — Zatrzymany Zegar", active: false, x: 350, y: 540, color: "#3b6896", accent: "#bdd9f5", discovered: false, whisper: "Okładka tyka cicho. Ta baśń jest jeszcze zamknięta na przyszłość." },
-    { id: "f2", title: "Księga II — Głos z Głębin", active: false, x: 710, y: 540, color: "#287573", accent: "#9ce0dc", discovered: false, whisper: "Pachnie solą morską. Strony nie chcą się jeszcze rozkleić." },
-    { id: "f3", title: "Księga III — Odłamek Lodu", active: false, x: 350, y: 960, color: "#5d7ba3", accent: "#e3f2ff", discovered: false, whisper: "Zamarznięta pieczęć blokuje otwarcie tego tomu." },
-    { id: "f4", title: "Księga IV — Okruchy Chleba", active: false, x: 710, y: 960, color: "#8a5930", accent: "#ebc38f", discovered: false, whisper: "Ścieżka na okładce urwana. Czeka na swoją kolej." },
-    { id: "f5", title: "Księga V — Drewniane Serce", active: false, x: 1140, y: 1000, color: "#91633d", accent: "#f2d69b", discovered: false, whisper: "Pachnie wiórami. Tom pozostaje zapieczętowany." },
-    { id: "f6", title: "Księga VI — Wrzeciono Snu", active: false, x: 1740, y: 1000, color: "#684178", accent: "#dfc2eb", discovered: false, whisper: "Opleciona cierniem. Historia śpi." },
-    { id: "f7", title: "Księga VII — Szklany Ślad", active: false, x: 2170, y: 540, color: "#4b5c8a", accent: "#dce7ff", discovered: false, whisper: "Północ jeszcze nie wybiła. Księga zamknięta." },
-    { id: "f8", title: "Księga VIII — Wieża bez Drzwi", active: false, x: 2530, y: 540, color: "#876b39", accent: "#fae19d", discovered: false, whisper: "Złota zakładka nie drgnie. Baśń na przyszłość." },
-    { id: "f9", title: "Księga IX — Zwierciadło Popiołu", active: false, x: 2170, y: 960, color: "#703747", accent: "#e8a5b5", discovered: false, whisper: "Z kart bije zapach gorzkiego jabłka. Zamknięta." },
-    { id: "f10", title: "Księga X — Pusta Kronika", active: false, x: 2530, y: 960, color: "#474157", accent: "#c9c1d9", discovered: false, whisper: "Bez tytułu. Czeka na koniec wszystkich innych ksiąg." }
+    {
+      id: "hansel",
+      title: "Księga II — Jaś i Małgosia",
+      sin: "Nieumiarkowanie / Głód",
+      active: false,
+      x: 350,
+      y: 540,
+      color: "#7d4b24",
+      accent: "#e8be84",
+      discovered: false,
+      whisper: "Grzech: Nieumiarkowanie. Z okładki kapie gęsta, czarna melasa, a spomiędzy kart słychać mokre mlaskanie bliźniąt, które pożarły własną czarownicę. Pieczęć nie puszcza."
+    },
+    {
+      id: "cinderella",
+      title: "Księga III — Kopciuszek",
+      sin: "Chciwość",
+      active: false,
+      x: 710,
+      y: 540,
+      color: "#4a4354",
+      accent: "#f0d399",
+      discovered: false,
+      whisper: "Grzech: Chciwość. Okładka parzy jak popiół z wygasłego pieca. Ktoś wsunął między strony okruch szkła zabarwiony krwią i ucięty złoty pierścień. Tom jeszcze śpi."
+    },
+    {
+      id: "snowwhite",
+      title: "Księga IV — Królewna Śnieżka",
+      sin: "Zazdrość",
+      active: false,
+      x: 2170,
+      y: 540,
+      color: "#36546e",
+      accent: "#cfe8ff",
+      discovered: false,
+      whisper: "Grzech: Zazdrość. W oprawę wprawiono pęknięty odłamek lustra — twoje odbicie mruga w nim o sekundę za późno, a z głębi bije słodkawa woń zatrutego jabłka."
+    },
+    {
+      id: "aurora",
+      title: "Księga V — Śpiąca Królewna",
+      sin: "Gniew",
+      active: false,
+      x: 2530,
+      y: 540,
+      color: "#6b2442",
+      accent: "#ebb0c4",
+      discovered: false,
+      whisper: "Grzech: Gniew. Opleciona czarnym, krwawiącym głogiem. Pod zaciśniętą klamrą słychać bezgłośny krzyk stu lat paraliżu. Ta księga otworzy się dopiero, gdy inne zgasną."
+    },
+    {
+      id: "beauty",
+      title: "Księga VI — Piękna i Bestia",
+      sin: "Lenistwo / Acedia",
+      active: false,
+      x: 2350,
+      y: 960,
+      color: "#3b5446",
+      accent: "#c9d4a5",
+      discovered: false,
+      whisper: "Grzech: Lenistwo (Acedia). Kartki pokrywa miękka, wilgotna pleśń. Gdy kładziesz na niej dłoń, powieki stają się ciężkie, jakby świat za drzwiami nie był już wart żadnego wysiłku."
+    },
+    {
+      id: "alice",
+      title: "Księga VII — Alicja w Krainie Czarów",
+      sin: "Pycha",
+      active: false,
+      x: 1440,
+      y: 1045,
+      color: "#522d6b",
+      accent: "#f7d472",
+      discovered: false,
+      whisper: "Grzech: Pycha. Siedem mosiężnych zamków i wyraźny Żółty Znak wypalony na okładce. Z wnętrza dobiega szept: «Nie masz prawa tu wejść, dopóki nie połkniesz sześciu pozostałych win»."
+    }
   ];
 
   const libColliders = [
@@ -1616,9 +2064,13 @@
     player.x = 1440;
     player.y = 520;
     player.facing = 1;
+    player.dirRow = DIR_ROW.down;
+    player.moving = false;
+    player.animElapsed = 0;
+    player.animFrame = AVATAR_SPECS.player.idleFrame;
     resetPlayerTrail(player.x, player.y, -1, 0, globalState.permanentWolf ? 82 : 0);
     if (globalState.permanentWolf) {
-      activateFollower(libWolfFollower, player.x - 82, player.y + 4, 1);
+      activateFollower(libWolfFollower, player.x - 82, player.y + 4, 1, "wolf");
     } else {
       libWolfFollower.active = false;
     }
@@ -1642,6 +2094,12 @@
       best = { type: "desk", target: libDesk, x: libDesk.x, y: libDesk.y - 68 };
     }
 
+    const dDungeon = Math.hypot(player.x - libDungeon.x, player.y - libDungeon.y);
+    if (dDungeon < bestDist) {
+      bestDist = dDungeon;
+      best = { type: "dungeon", target: libDungeon, x: libDungeon.x, y: libDungeon.y - 46 };
+    }
+
     for (const b of libBooks) {
       const d = Math.hypot(player.x - b.x, player.y - b.y);
       if (d < bestDist) {
@@ -1657,82 +2115,171 @@
       openModal({
         title: "Biurko Poświęcenia",
         body:
-          "Tutaj oddajesz zdobyte w baśniach Pamiątki w zamian za modyfikatory przemieszczania się.\n\n" +
+          "Na ciężkim blacie stoi mosiężna waga, której szale nigdy nie drgają od wiatru. Tutaj oddajesz Pamiątki wyrwane ze świata baśni, by na stałe wyostrzyć swój krok.\n\n" +
           `Aktualny bonus prędkości: +${globalState.speedBonus} px/s` +
-          (globalState.isCrippled ? "\nAktywna kara: KULAWY (-45% prędkości ruchu)" : "") +
-          "\n\nNie posiadasz teraz żadnych Pamiątek do poświęcenia.",
-        choices: [{ label: "Odejdź od biurka", onClick: closeModal }]
+          (globalState.isCrippled ? "\nAktywne piętno: KULAWY (-45% prędkości ruchu — rana po Pakcie Krwi)" : "") +
+          "\n\nSzale są puste. Nie masz przy sobie żadnych Pamiątek do złożenia w ofierze.",
+        choices: [{ label: "Odejdź od wagi", onClick: closeModal }]
       });
       return;
     }
 
     const choices = globalState.souvenirs.map((item, idx) => ({
-      label: `Poświęć: ${item.name} -> ${item.modLabel}`,
+      label: `Złóż w ofierze: ${item.name} -> ${item.modLabel}`,
       style: "crimson",
       icon: getSouvenirIcon(item.name),
       onClick: () => {
         globalState.speedBonus += item.speedAdd;
+        if (item.corruptionAdd) globalState.corruption += item.corruptionAdd;
         globalState.souvenirs.splice(idx, 1);
         updateHud();
         openSacrificeDeskModal();
       }
     }));
-    choices.push({ label: "Odejdź od biurka", onClick: closeModal });
+    choices.push({ label: "Odejdź od wagi", onClick: closeModal });
 
     openModal({
       title: "Biurko Poświęcenia",
       body:
-        "Wybierz Pamiątkę, którą chcesz oddać na wadze, aby na stałe ulepszyć swoje przemieszczanie się.\n" +
+        "Każda Pamiątka niesie w sobie ciężar cudzej śmierci lub obsesji. Połóż ją na szali, by spalić wspomnienie i przyspieszyć swój krok w kolejnych księgach.\n" +
         `Aktualny bonus prędkości: +${globalState.speedBonus} px/s`,
       choices
     });
   }
 
+  function openDungeonModal() {
+    let body;
+    if (globalState.kapturekDevourer) {
+      body =
+        "Przez zimne, zardzewiałe pręty bije odór mokrego futra i żelaza. Z głębi mroku pod Biblioteką dobiega ciche drapanie pazurów o kamień.\n\n" +
+        "„Czy to znów ty, mój myśliwy? Przyniosłeś mi coś ciepłego? Pod jej futrem wciąż bije moje serce...”\n\n" +
+        "Echo Czerwonego Kapturka w Wilczej Skórze wsiąkło w cele Lochu. Pozostałe sześć klatek stoi jeszcze otworem — jakby czekały na bohaterów kolejnych ksiąg.";
+    } else if (globalState.completedRedRidingHood) {
+      body =
+        "Ciężka żelazna krata zamyka zejście do podziemnych cel pod posadzką Biblioteki. Na ścianie schodów ktoś wydrapał siedem rzymskich cyfr i ledwie widoczny Żółty Znak.\n\n" +
+        "Na razie podziemia milczą — ale w ciemności widać przygotowane łańcuchy dla tych, których zamiast zabić, zechcesz kiedyś złamać.";
+    } else {
+      body =
+        "Krata w kamiennej posadzce prowadzi w głąb mrocznych lochów pod Biblioteką. Z dołu ciągnie zapach starego atramentu, pleśni i rdzy.\n\n" +
+        "Siedem pustych cel czeka w ciszy. Po co bibliotekarzowi więzienie?";
+    }
+
+    openModal({
+      title: "Krata do Lochu Biblioteki",
+      theme: "desk",
+      body,
+      choices: [
+        ...(globalState.insight === 0 && !globalState.completedRedRidingHood
+          ? [
+              {
+                label: "Przyjrzyj się uważnie znakom wyrytym na prętach",
+                style: "truth",
+                onClick: () => {
+                  globalState.insight++;
+                  updateHud();
+                  openModal({
+                    title: "Krata do Lochu — Ślad na Żelazie",
+                    theme: "ending-blue",
+                    body:
+                      "Na wewnętrznej stronie kraty nie wyryto imion potworów. Ktoś wydrapał paznokciami jedno zdanie, powtarzane w kółko: «ON NIE ODDAJE DUSZ. ON KOŃCZY SZTUKĘ».\n\n" +
+                      "[STAŁY EFEKT] Zdobywasz +1 Wglądu.",
+                    choices: [{ label: "Cofnij się od kraty", onClick: closeModal }]
+                  });
+                }
+              }
+            ]
+          : []),
+        { label: "Odejdź od kraty", onClick: closeModal }
+      ]
+    });
+  }
+
   function openPostTaleFoolConversation() {
-    const endingNote =
-      globalState.lastEndingType === "truth"
-        ? "Odkryłeś, kto naprawdę trzymał nóż za plecami w tym lesie. Myśliwy nie żyje — Błękitna Kula Prawdy świeci zimnym, czystym światłem."
-        : globalState.lastEndingType === "evil"
-        ? "Wszedłeś w układ z Myśliwym. Karmazynowa Kula Zdrady jest ciężka, a Twój krok już nigdy nie będzie taki sam."
-        : "Domknąłeś legendę klasycznie. Złota Kula Legendy przywróciła księdze jej dawny kształt.";
+    let endingNote = "";
+    if (globalState.lastEndingKey === "pozeraczka") {
+      endingNote =
+        "Ach... pozwoliłeś jej przywdziać skórę bestii i wejść na próg chatki. Jakież to szczere. Karmazynowa Kula aż drży od głodu — a w lochu pod nami coś już drapie w kamień.";
+    } else if (globalState.lastEndingType === "truth") {
+      endingNote =
+        "Przebiłeś papierową maskę lasu i wyciągnąłeś na światło dnia prawdziwego rzeźnika. Błękitna Kula Prawdy jest zimna jak lód — i nieco zbyt dociekliwa jak na mój gust.";
+    } else if (globalState.lastEndingType === "evil") {
+      endingNote =
+        "Krew wsiąkła w karty szybciej, niż się spodziewałem. Karmazynowa Kula Zdrady ciąży w dłoni jak ołów — a piętno lasu zostało w twoim ciele.";
+    } else {
+      endingNote =
+        "Złota Kula Legendy. Ocaliłeś pozór dawnej opowieści, choć oboje wiemy, ile kosztowało utrzymanie tej maski. Publiczność byłaby wzruszona.";
+    }
 
     const wolfLine = globalState.permanentWolf
-      ? "\n\nWidzę też, że Wilk został przy Tobie. Oswojony instynkt to rzadki towarzysz — pójdzie za Tobą do kolejnych ksiąg."
+      ? "\n\nA ten szary cień u twojej nogi? Wilk rzadko wybacza ręce, która go karmiła krwią zająca. Zabierz go w kolejne księgi — w następnym lesie głód będzie jeszcze większy."
       : "";
 
     openModal({
       title: "Rozmowa z Głupcem",
-      rightPortrait: spritePaths.foolProlog,
+      rightPortrait: "foolProlog",
       rightName: "Głupiec",
       body:
-        `„${endingNote}${wolfLine}\n\nWiesz już, dlaczego ta historia musiała boleć. Bez straty nie ma ciężaru.”`,
+        `„${endingNote}${wolfLine}\n\nPierwszy z siedmiu grzechów został zapisany: Nieczystość. Zostało jeszcze sześć pustych aktów.”`,
       choices: [
         {
-          label: "Zapytaj o swoją duszę",
-          onClick: () =>
+          label: "„W lesie widziałem dziwny, żółty znak. Co on znaczy?”",
+          style: "truth",
+          onClick: () => {
+            if (globalState.insight < 2) globalState.insight++;
+            updateHud();
             openModal({
-              title: "Rozmowa z Głupcem",
-              rightPortrait: spritePaths.foolProlog,
+              title: "Rozmowa z Głupcem — Żółty Znak",
+              rightPortrait: "foolProlog",
               rightName: "Głupiec",
               body:
-                "„Jedna Kula to dopiero początek. W tej Bibliotece drzemie jeszcze dziesięć ksiąg. Gdy kolejne się obudzą, wrócimy do rozmowy o Twojej duszy.”",
+                "Uśmiech Głupca na ułamek sekundy zastyga. W jego dłoni biała róża traci jeden płatek, który rozpada się w popiół, zanim dotknie podłogi.\n\n" +
+                "„Stara sygnatura wydawcy, Wędrowcze. Niektóre sztuki mają autora, który nie lubi, gdy aktorzy czytają przypisy na marginesach. Skup się na swojej roli.”",
+              choices: [{ label: "Zapamiętaj jego reakcję", onClick: closeModal }]
+            });
+          }
+        },
+        {
+          label: "„Co się stało z moją duszą i kiedy otworzą się pozostałe księgi?”",
+          onClick: () =>
+            openModal({
+              title: "Rozmowa z Głupcem — Siedem Skaz",
+              rightPortrait: "foolProlog",
+              rightName: "Głupiec",
+              body:
+                "„Jedna Kula to zaledwie pierwszy oddech. W tych regałach śpią jeszcze: Głód, Chciwość, Zazdrość, Gniew, Apatia i Pycha na południowym ołtarzu.\n\n" +
+                "Gdy wszystkie sześć pęknie jak ta pierwsza, złożę twoją opowieść w całość... i przypomnisz sobie, dlaczego tu trafiłeś.”",
               choices: [{ label: "Zakończ rozmowę", onClick: closeModal }]
             })
         },
         {
-          label: "Zapytaj o Biurko Poświęcenia",
+          label: "„Po co pod tą podłogą znajdują się lochy?”",
+          style: "crimson",
           onClick: () =>
             openModal({
-              title: "Rozmowa z Głupcem",
-              rightPortrait: spritePaths.foolProlog,
+              title: "Rozmowa z Głupcem — Podziemia",
+              rightPortrait: "foolProlog",
               rightName: "Głupiec",
               body:
-                "„Jeśli wyniosłeś z lasu jakieś Pamiątki, połóż je na Biurku Poświęcenia obok mnie. Każda ofiara uczyni Twój krok szybszym.”",
+                "„Nie każdy bohater zasługuje na szybką śmierć. Niektóre złamane dusze wolą zostać za kratą — tam szepczą sekrety, których nie wyznałyby w świetle dnia.\n\n" +
+                "Ale uważaj, kogo trzymasz w sąsiednich celach. Zazdrość i Chciwość rzadko potrafią dzielić ten sam mrok.”",
               choices: [{ label: "Zakończ rozmowę", onClick: closeModal }]
             })
         },
         {
-          label: "Zakończ rozmowę",
+          label: "„Opowiedz mi o Biurku Poświęcenia.”",
+          onClick: () =>
+            openModal({
+              title: "Rozmowa z Głupcem — Waga Ofiary",
+              rightPortrait: "foolProlog",
+              rightName: "Głupiec",
+              body:
+                "„Waga obok mnie bierze to, co wyniosłeś z baśni — futerko, kieł, wstążkę, nabój, a nawet zdartą skórę — i zamienia cudzą pamięć w lekkość twojego kroku.\n\n" +
+                "Nic w tej Bibliotece nie znika. Wszystko tylko zmienia formę.”",
+              choices: [{ label: "Zakończ rozmowę", onClick: closeModal }]
+            })
+        },
+        {
+          label: "Odejdź bez słowa",
           onClick: closeModal
         }
       ]
@@ -1762,6 +2309,11 @@
       return;
     }
 
+    if (near.type === "dungeon") {
+      openDungeonModal();
+      return;
+    }
+
     if (near.type === "book") {
       const b = near.target;
       b.discovered = true;
@@ -1769,18 +2321,18 @@
 
       if (b.active) {
         openModal({
-          title: `Księga Baśni: ${b.title}`,
+          title: `${b.title}`,
           body: b.description,
           choices: [
             {
-              label: "Wejdź do lasu: Czerwony Kapturek",
+              label: "Otwórz księgę i wejdź w Las Nieczystości",
               style: "crimson",
               onClick: () => {
                 closeModal();
                 enterForest();
               }
             },
-            { label: "Zostań w Bibliotece", onClick: closeModal }
+            { label: "Zamknij okładkę i zostań w Bibliotece", onClick: closeModal }
           ]
         });
       } else {
@@ -1924,19 +2476,49 @@
     drawOrnateCarpet(120, 608, LIB_W - 240, 108, false);
     drawOrnateCarpet(1364, 272, 152, 836, true);
 
-    // Centralny złoty medalion na skrzyżowaniu dywanów pod pulpitem Czerwonego Kapturka!
+    // Centralny medalion na skrzyżowaniu dywanów (otwarte skrzyżowanie z subtelnym śladem Żółtego Znaku)
     const mcx = 1440, mcy = 662;
     drawPixelHalo(g, mcx, mcy, 74, "#381425");
     drawPixelHalo(g, mcx, mcy, 66, "#b88c4b");
     drawPixelHalo(g, mcx, mcy, 60, "#4f1e35");
     drawPixelHalo(g, mcx, mcy, 44, "#662844");
     drawPixelHalo(g, mcx, mcy, 38, "#c99f57");
-    drawPixelHalo(g, mcx, mcy, 34, "#42182b");
-    // 8-ramienna róża kompasu w środku medalionu
-    r(mcx - 32, mcy - 2, 64, 4, "#d9b471");
-    r(mcx - 2, mcy - 32, 4, 64, "#d9b471");
-    r(mcx - 12, mcy - 12, 24, 24, "#5c223c");
-    r(mcx - 6, mcy - 6, 12, 12, "#f0d38c");
+    drawPixelHalo(g, mcx, mcy, 34, "#301222");
+    // Subtelny glif (Żółty Znak wpleciony w mozaikę posadzki)
+    r(mcx - 2, mcy - 24, 4, 48, "#d9b471");
+    r(mcx - 18, mcy - 10, 36, 4, "#d9b471");
+    r(mcx - 12, mcy + 8, 24, 4, "#c99f57");
+    r(mcx - 18, mcy - 18, 4, 10, "#b88c4b");
+    r(mcx + 14, mcy - 18, 4, 10, "#b88c4b");
+    r(mcx - 4, mcy - 4, 8, 8, "#f0d38c");
+
+    // Krwawy ślad atramentu i szkarłatnych płatków prowadzący w głąb Skrzydła Zachodniego do Księgi I
+    const scarletTrail = [
+      [560, 680], [490, 720], [440, 770], [405, 830], [385, 895], [350, 960]
+    ];
+    for (let i = 0; i < scarletTrail.length; i++) {
+      const [tx, ty] = scarletTrail[i];
+      drawPixelHalo(g, tx, ty, i === scarletTrail.length - 1 ? 52 : 12, "rgba(158, 32, 50, 0.16)");
+      r(tx - 6, ty - 2, 6, 4, "#7a1a2a");
+      r(tx + 4, ty + 3, 5, 3, "#a82438");
+      r(tx - 2, ty + 6, 4, 3, "#d44256");
+    }
+
+    // Żelazna Krata do podziemnego Lochu Biblioteki (Archiwum Południowe)
+    const dgx = libDungeon.x - 42;
+    const dgy = libDungeon.y - 22;
+    r(dgx - 6, dgy - 6, 96, 56, "#1f192b");
+    r(dgx - 4, dgy - 4, 92, 52, "#352c47");
+    r(dgx, dgy, 84, 44, "#06040a");
+    // Chłodna otchłań pod kratą
+    drawPixelHalo(g, libDungeon.x, libDungeon.y, 26, "rgba(130, 32, 54, 0.14)");
+    // Kute żelazne pręty i poprzeczka
+    for (let bx = dgx + 8; bx < dgx + 80; bx += 12) {
+      r(bx, dgy, 4, 44, "#2c2838");
+      r(bx, dgy, 2, 44, "#4e4861");
+    }
+    r(dgx, dgy + 19, 84, 5, "#252130");
+    r(dgx, dgy + 19, 84, 2, "#59526e");
 
     // Północna ściana z kamiennych ciosów (fazowane bloki + pęknięcia + boazeria)
     r(0, 0, LIB_W, 250, "#120e1c");
@@ -2397,14 +2979,14 @@
       }
     });
 
-    // Siedzący Głupiec (PNG bez tła + cień fotela)
+    // Siedzący Głupiec (animowany awatar idle + cień fotela)
     items.push({
       sortY: libFool.y + 20,
       draw: () => {
         const fx = Math.round(libFool.x) - camX;
         const fy = Math.round(libFool.y + 24) - camY;
         rect(fx - 38, fy - 12, 76, 16, "rgba(0,0,0,0.46)");
-        drawSprite(sprites.foolLibrary, fx, fy, 88, 94, false);
+        drawAvatar(ctx, "foolLibrary", fx, fy, 1.45, { phase: 0.1 });
       }
     });
 
@@ -2426,7 +3008,7 @@
       });
     }
 
-    // Stały towarzysz Wilk w Bibliotece (podąża własnym krokiem za graczem!)
+    // Stały towarzysz Wilk w Bibliotece (animowany kłus 8-kierunkowy za graczem!)
     if (globalState.permanentWolf && libWolfFollower.active) {
       items.push({
         sortY: libWolfFollower.y + 10,
@@ -2434,29 +3016,34 @@
           const wx = Math.round(libWolfFollower.x) - camX;
           const wy = Math.round(libWolfFollower.y + 10) - camY;
           rect(wx - 28, wy - 7, 56, 11, "rgba(0,0,0,0.44)");
-          drawSprite(sprites.wolf, wx, wy, 78, 58, libWolfFollower.facing > 0);
+          drawAvatar(ctx, "wolf", wx, wy, 1.05, {
+            dirRow: libWolfFollower.dirRow,
+            frameIdx: libWolfFollower.moving ? libWolfFollower.animFrame : AVATAR_SPECS.wolf.idleFrame,
+            subtleBob: !libWolfFollower.moving,
+            phase: 0.25
+          });
         }
       });
     }
 
-    // Gracz
+    // Gracz (animowany chód 8-kierunkowy)
     items.push({
       sortY: player.y + 10,
-      draw: () => drawPlayerStatic(ctx, player.x - camX, player.y + 10 - camY, 1, player.facing)
+      draw: () => drawPlayerWorld(ctx, player.x - camX, player.y + 10 - camY)
     });
 
     items.sort((a, b) => a.sortY - b.sortY);
     for (const it of items) it.draw();
 
     // Podpowiedź [E]
-    if (!modalOpen) {
+    if (!modalOpen && !cutsceneOpen) {
       const near = findNearestLibraryInteractable();
       if (near) {
         drawInteractPrompt(near.x - camX, near.y - camY);
       }
     }
 
-    if (activeBubble && !modalOpen) {
+    if (activeBubble && !modalOpen && !cutsceneOpen) {
       drawSpeechBubble(activeBubble.x - camX, activeBubble.y - camY, activeBubble.text, activeBubble.speaker);
     }
   }
@@ -3653,6 +4240,10 @@
       x: g.x + (idx === 1 ? -20 : 18),
       y: g.y + 10,
       facing: 1,
+      dirRow: idx === 1 ? DIR_ROW.down_left : DIR_ROW.down_right,
+      moving: false,
+      animElapsed: 0,
+      animFrame: AVATAR_SPECS.patrik.idleFrame,
       caught: false
     }));
 
@@ -3663,15 +4254,17 @@
       hasBasket: false,
       knowsHunterPlan: false,
       hunterTalked: false,
-      wolfState: "unmet", // "unmet" | "wild" | "threatened" | "friendly"
-      kapturekState: "waiting", // "waiting" | "following" | "dead"
-      hunter: { x: hPos.x, y: hPos.y, active: true, invite: "Hej, wędrowcze! Podejdź, mam sprawę..." },
-      wolf: { x: wPos.x, y: wPos.y, active: true, invite: "Grrr... podejdź bliżej, nieznajomy." },
-      kapturek: { x: kPos.x, y: kPos.y, active: true, invite: "Zgubiłam się w lesie! Pomożesz mi?" },
+      wolfProbed: false,
+      kapturekProbed: false,
+      wolfState: "unmet", // "unmet" | "wild" | "threatened" | "friendly" | "slain_by_kapturek"
+      kapturekState: "waiting", // "waiting" | "following" | "dead" | "devourer"
+      hunter: { x: hPos.x, y: hPos.y, dirRow: DIR_ROW.down, active: true, invite: "Stój, wędrowcze... Ten las nie wybacza pustych dłoni." },
+      wolf: { x: wPos.x, y: wPos.y, dirRow: DIR_ROW.down_left, active: true, invite: "Pachniesz popiołem zza krawędzi kartki... Podejdź." },
+      kapturek: { x: kPos.x, y: kPos.y, dirRow: DIR_ROW.down, active: true, invite: "Ktoś znów zszedł ze ścieżki... Zatrzymaj się na chwilę." },
       grandma: { x: bPos.x, y: bPos.y },
       followers: {
-        wolf: { active: false, x: 0, y: 0, facing: -1 },
-        kapturek: { active: false, x: 0, y: 0, facing: 1 }
+        wolf: { active: false, x: 0, y: 0, facing: -1, dirRow: DIR_ROW.left, moving: false, animElapsed: 0, animFrame: AVATAR_SPECS.wolf.idleFrame },
+        kapturek: { active: false, x: 0, y: 0, facing: 1, dirRow: DIR_ROW.right, moving: false, animElapsed: 0, animFrame: AVATAR_SPECS.kapturek.idleFrame }
       },
       lettuces,
       rabbits
@@ -3681,23 +4274,40 @@
     player.x = start.x;
     player.y = start.y;
     player.facing = 1;
+    player.dirRow = DIR_ROW.down_right;
+    player.moving = false;
+    player.animElapsed = 0;
+    player.animFrame = AVATAR_SPECS.player.idleFrame;
     resetPlayerTrail(player.x, player.y);
     snapCamera(FOREST_W, FOREST_H);
     updateHud();
   }
 
-  function finishForestTale({ route, orbColor, orbLabel, title, summary, wolfSurvivesFriendly = false, crippled = false, souvenirs = [] }) {
+  function finishForestTale({
+    route,
+    endingKey = null,
+    orbColor,
+    orbLabel,
+    title,
+    summary,
+    wolfSurvivesFriendly = false,
+    crippled = false,
+    devourer = false,
+    corruptionAdd = 0,
+    insightAdd = 0,
+    souvenirs = [],
+    cutscene = null
+  }) {
     globalState.completedRedRidingHood = true;
     globalState.lastEndingType = route;
+    globalState.lastEndingKey = endingKey;
     globalState.lastEndingSummary = summary;
 
-    // Zawsze jak na koniec oswojony Wilk przeżyje, zostaje na stałe
-    if (wolfSurvivesFriendly) {
-      globalState.permanentWolf = true;
-    }
-    if (crippled) {
-      globalState.isCrippled = true;
-    }
+    if (wolfSurvivesFriendly) globalState.permanentWolf = true;
+    if (crippled) globalState.isCrippled = true;
+    if (devourer) globalState.kapturekDevourer = true;
+    if (corruptionAdd > 0) globalState.corruption += corruptionAdd;
+    if (insightAdd > 0) globalState.insight += insightAdd;
 
     // Zapisz Kulę (nie duplikujemy identycznej)
     if (!globalState.orbs.some((o) => o.color === orbColor)) {
@@ -3713,83 +4323,111 @@
 
     const orbCls = orbColor === "gold" ? "orb-gold" : orbColor === "crimson" ? "orb-crimson" : "orb-blue";
     let extraNote = "";
-    if (wolfSurvivesFriendly) extraNote += "\n\n[STAŁY EFEKT] Oswojony Wilk przeżył — od teraz towarzyszy Ci na stałe w pozostałych legendach!";
-    if (crippled) extraNote += "\n\n[STAŁA KARA] Efekt KULAWY — Twoja prędkość poruszania się została trwale obniżona.";
-    if (souvenirs.length > 0) extraNote += `\n\n[PAMIĄTKI] Zdobyto: ${souvenirs.map((s) => s.name).join(", ")} (możesz je poświęcić przy Biurku Poświęcenia).`;
+    if (wolfSurvivesFriendly) extraNote += "\n\n[STAŁY EFEKT] Oswojony Wilk przeżył — od teraz idzie przy Tobie przez Bibliotekę i kolejne księgi.";
+    if (devourer) extraNote += "\n\n[STAŁA KARA] Echo Pożeraczki w Wilczej Skórze wsiąkło w podziemia Biblioteki — sprawdź Kratę do Lochu.";
+    if (crippled) extraNote += "\n\n[STAŁA KARA] Efekt KULAWY — piętno Paktu Krwi trwale złamało Twój krok (-45% prędkości ruchu).";
+    if (souvenirs.length > 0) extraNote += `\n\n[PAMIĄTKI] Zdobyto: ${souvenirs.map((s) => s.name).join(", ")} (możesz je złożyć przy Biurku Poświęcenia).`;
 
-    openModal({
-      title,
-      orb: { cls: orbCls, label: orbLabel },
-      body: summary + extraNote,
-      dismissable: false,
-      choices: [
-        {
-          label: "Wróć do Biblioteki z Kulą",
-          onClick: () => {
-            closeModal();
-            enterLibrary();
+    const showEndingModal = () => {
+      openModal({
+        title,
+        orb: { cls: orbCls, label: orbLabel },
+        body: summary + extraNote,
+        dismissable: false,
+        choices: [
+          {
+            label: "Wróć do Biblioteki z Kulą",
+            onClick: () => {
+              closeModal();
+              enterLibrary();
+            }
           }
-        }
-      ]
-    });
+        ]
+      });
+    };
+
+    if (cutscene) {
+      closeModal();
+      openSceneCutscene({
+        sceneId: cutscene.sceneId,
+        badge: cutscene.badge || "ZAKOŃCZENIE KSIĘGI I",
+        title: cutscene.title || title,
+        caption: cutscene.caption || summary,
+        tone: cutscene.tone || (orbColor === "gold" ? "gold" : orbColor === "blue" ? "blue" : "crimson"),
+        onContinue: showEndingModal
+      });
+    } else {
+      showEndingModal();
+    }
   }
 
-  // Konwersacja: Myśliwy
+  // Konwersacja: Myśliwy (wieloetapowa, tajemnicza)
   function talkToHunter() {
     const fs = forestState;
     fs.hunterTalked = true;
-    const beforeWolf = fs.wolfState === "unmet";
+    const canTakeRifle = !fs.hasRifle && fs.wolfState !== "friendly" && fs.wolfState !== "slain_by_kapturek";
 
     const choices = [];
-    if (beforeWolf && !fs.hasRifle) {
-      choices.push({
-        label: "Weź od niego Strzelbę, by zastraszyć Wilka",
-        onClick: () => {
-          fs.hasRifle = true;
-          fs.hunter.active = false;
-          updateHud();
-          openModal({
-            title: "Myśliwy",
-            rightPortrait: spritePaths.hunter,
-            rightName: "Myśliwy",
-            body: "„Bierz ją. Jak spotkasz Wilka, pogroź mu lufą — pójdzie za Tobą jak pies. Spotkamy się pod chatką Babci...”",
-            choices: [{ label: "Ruszaj dalej", onClick: closeModal }]
-          });
-        }
-      });
-    }
-
     if (!fs.knowsHunterPlan) {
       choices.push({
-        label: "Wypytaj go uważnie — po co naprawdę tu jest?",
+        label: "Przyjrzyj się jego dłoniom i kolbie strzelby — po co naprawdę tu przyszedłeś?",
         style: "truth",
         onClick: () => {
           fs.knowsHunterPlan = true;
+          globalState.insight++;
           updateHud();
           openModal({
-            title: "Myśliwy — Odkryty Zamiar",
-            rightPortrait: spritePaths.hunter,
+            title: "Myśliwy — Pęknięta Maska",
+            rightPortrait: "hunter",
             rightName: "Myśliwy",
             body:
-              "W jego oczach błyska szaleństwo. Zauważasz przy jego pasie zakrwawiony klucz do chatki Babci.\n\n" +
-              "Zrozumiałeś prawdę: Myśliwy nie poluje na Wilka — on chce zabić Babcię!\n" +
-              "Z tą wiedzą możesz go zdemaskować pod chatką albo spróbować przekonać, by zabił Wilka za koszyk Kapturka.",
+              "Zanim zdąży cofnąć rękę, dostrzegasz dwa szczegóły: na wytartej kolbie strzelby wyryto blady, żółty znak, a przy jego pasie zwisa mosiężny klucz do chatki Babci — lepki od starej, sczerniałej krwi.\n\n" +
+              "„Masz zbyt bystre oczy jak na kogoś, kto dopiero wyszedł zza kartki. Myślisz, że to Wilk jest tu rzeźnikiem? Stara z końca lasu pamięta zbyt wiele z tego, co było przed tą pętlą. Ktoś musi ją uciszyć.”",
             choices: [
-              ...(beforeWolf && !fs.hasRifle
+              ...(canTakeRifle
                 ? [
                     {
-                      label: "Udawaj, że nic nie wiesz i weź Strzelbę",
+                      label: "Zachowaj chłodny spokój i przyjmij jego Strzelbę",
                       onClick: () => {
                         fs.hasRifle = true;
                         fs.hunter.active = false;
                         updateHud();
-                        closeModal();
+                        openModal({
+                          title: "Myśliwy — Zimne Żelazo",
+                          rightPortrait: "hunter",
+                          rightName: "Myśliwy",
+                          body:
+                            "„Mądrze. Żelazo rozwiązuje spory szybciej niż sumienie. Zobaczymy się na progu starej chatki — wtedy rozstrzygniemy, kto kogo przeżyje.”",
+                          choices: [{ label: "Ukryj Strzelbę i odejdź", onClick: closeModal }]
+                        });
                       }
                     }
                   ]
                 : []),
               {
-                label: "Odejdź bez słowa (zachowaj tę wiedzę)",
+                label: "Zapytaj o dziwny, żółty znak wyryty na drewnie",
+                style: "truth",
+                onClick: () =>
+                  openModal({
+                    title: "Myśliwy — Ślad Reżysera",
+                    rightPortrait: "hunter",
+                    rightName: "Myśliwy",
+                    body:
+                      "Myśliwy spluwa w mech. Jego głos po raz pierwszy traci pewność.\n\n" +
+                      "„Znalazłem tę broń opartą o drzewo, gdy obudziłem się w tej księdze po raz pierwszy... albo setny. Za każdym razem, kiedy patrzę w ten znak, słyszę brawa zza mgły. Zejdź mi z oczu, zanim zmienię zdanie.”",
+                    choices: [
+                      {
+                        label: "Odejdź, zachowując tę wiedzę (Wgląd +1)",
+                        onClick: () => {
+                          fs.hunter.active = false;
+                          closeModal();
+                        }
+                      }
+                    ]
+                  })
+              },
+              {
+                label: "Wycofaj się w milczeniu — wiesz już dość",
                 onClick: () => {
                   fs.hunter.active = false;
                   closeModal();
@@ -3801,59 +4439,138 @@
       });
     }
 
+    if (canTakeRifle) {
+      choices.push({
+        label: "Przyjmij od niego Strzelbę bez zadawania pytań",
+        onClick: () => {
+          fs.hasRifle = true;
+          fs.hunter.active = false;
+          updateHud();
+          openModal({
+            title: "Myśliwy — Dar Przemocy",
+            rightPortrait: "hunter",
+            rightName: "Myśliwy",
+            body:
+              "Kolba jest ciężka i niepokojąco ciepła, jakby broń dopiero co wystrzeliła.\n\n" +
+              "„Weź ją. Lufa budzi w tym lesie posłuszeństwo — albo szaleństwo. Jedno i drugie działa na moją korzyść. Do zobaczenia pod chatką na końcu mroku.”",
+            choices: [{ label: "Ruszaj dalej ze Strzelbą", onClick: closeModal }]
+          });
+        }
+      });
+    }
+
     choices.push({
-      label: "Wejdź z nim w kolaborację — zabijcie wszystkich (Droga Zła)",
+      label: "Zaproponuj Pakt Krwi — wytnijcie ten las w pień (Droga Upadku)",
       style: "crimson",
-      onClick: () => {
-        finishForestTale({
-          route: "evil",
-          orbColor: "crimson",
-          orbLabel: "Karmazynowa Kula (Kula Zdrady)",
-          title: "Droga Zła — Kolaboracja z Myśliwym",
-          summary:
-            "Uścisnąłeś dłoń Myśliwego. Wspólnie przeszliście przez las, eliminując Wilka, Czerwonego Kapturka i Babcię w jej chatce.\n\n" +
-            "Las zapadł w martwą ciszę, ale ciężar zdrady złamał Twoje ciało.",
-          crippled: true,
-          souvenirs: [{ name: "Nabój Myśliwego", modLabel: "+35 do prędkości ruchu", speedAdd: 35 }]
-        });
-      }
+      onClick: () =>
+        openModal({
+          title: "Myśliwy — Pakt Krwi",
+          rightPortrait: "hunter",
+          rightName: "Myśliwy",
+          body:
+            "Myśliwy zamiera, po czym na jego ustach pojawia się wąski, okrutny uśmiech. Wyciąga dłoń w rękawicy zszarzałej od prochu.\n\n" +
+            "„Chcesz spalić cały ten teatr razem z aktorami? Dobrze. Ale pamiętaj — ten las nie pozwala wyjść z rzezi bez rany, której nie zagoi żadna kolejna księga.”",
+          choices: [
+            {
+              label: "Uściśnij jego dłoń — niech nie zostanie żaden świadek",
+              style: "crimson",
+              onClick: () =>
+                finishForestTale({
+                  route: "evil",
+                  endingKey: "rzez",
+                  orbColor: "crimson",
+                  orbLabel: "Karmazynowa Kula (Pieczęć Zdrady)",
+                  title: "Droga II — Pakt Krwi (Rzeź w Lesie)",
+                  summary:
+                    "Wspólnie przeszliście przez ścieżki niczym zaraza. Pierwszy padł Wilk, potem ucichł szept szkarłatnego kaptura, a na końcu płomień pochłonął próg chatki Babci.\n\n" +
+                    "Gdy opadł dym, Myśliwy zniknął — zostawiając ci kulę w nodze jako zapłatę za przysługę. Las zamilkł, lecz twój krok został złamany na zawsze.",
+                  crippled: true,
+                  corruptionAdd: 3,
+                  souvenirs: [{ name: "Nabój Myśliwego", modLabel: "+35 do prędkości ruchu", speedAdd: 35 }],
+                  cutscene: {
+                    sceneId: "ending_kapturek_karmazyn_rzez",
+                    badge: "ZAKOŃCZENIE — UPADEK",
+                    title: "Pakt Krwi — Popiół na Ścieżkach",
+                    caption:
+                      "Wspólnie z Myśliwym uciszyłeś cały las. Za plecami dogasa chatka Babci, a przeszywający ból w nodze przypomina, że żaden pakt w tej Bibliotece nie jest darmowy.",
+                    tone: "crimson"
+                  }
+                })
+            },
+            { label: "Cofnij dłoń — jeszcze nie teraz", onClick: talkToHunter }
+          ]
+        })
     });
 
-    choices.push({ label: "Odejdź", onClick: closeModal });
+    choices.push({ label: "Odejdź bez słowa", onClick: closeModal });
 
     openModal({
       title: "Myśliwy",
-      rightPortrait: spritePaths.hunter,
+      rightPortrait: "hunter",
       rightName: "Myśliwy",
       body:
-        "„Heh... kolejny zagubiony w tym labiryncie? W lesie kręci się głodny Wilk. Jeśli idziesz w stronę chatki Babci, lepiej się przygotuj.”",
+        "Mężczyzna stoi nieruchomo w cieniu sosen, oparty o lufę dwururki. Nawet gdy oddycha, z jego ust nie unosi się para.\n\n" +
+        "„Kolejny wędrowiec z zapachem starego papieru na płaszczu. Jeśli szukasz dziewczyny w czerwieni, idź do serca labiryntu. Tylko uważaj — w tym borze nie każde mięso wie, że jest zwierzyną.”",
       choices
     });
   }
 
-  // Konwersacja: Wilk
+  // Konwersacja: Wilk (wieloetapowa, tajemnicza + pełnoekranowa scena ofiary z Patrika)
   function talkToWolf() {
     const fs = forestState;
     const choices = [];
 
+    if (!fs.wolfProbed) {
+      choices.push({
+        label: "„Mówisz jak człowiek. Czym właściwie jest ten las i dziewczyna w środku?”",
+        style: "truth",
+        onClick: () => {
+          fs.wolfProbed = true;
+          globalState.insight++;
+          updateHud();
+          openModal({
+            title: "Wilk — Głos Głodu",
+            rightPortrait: "wolf",
+            rightName: "Wilk",
+            body:
+              "Wilk kładzie łeb nisko przy korzeniach. Jego żółte ślepia nie mają w sobie dzikości — raczej stare, ludzkie zmęczenie.\n\n" +
+              "„Ona nie boi się moich kłów, Wędrowcze. W poprzednich kołach uciekała — teraz stoi pośrodku ścieżki i czeka, aż dam jej powód, by zedrzeć ze mnie skórę. Mówi, że kocha tylko to, co może zamknąć w sobie. A człowiek ze strzelbą? On nie poluje na mnie. On przyszedł po staruszkę za mchem.”",
+            choices: [{ label: "Wróć do decyzji (Wgląd +1)", onClick: talkToWolf }]
+          });
+        }
+      });
+    }
+
     if (fs.hasRabbit) {
       choices.push({
-        label: "Nakarm Wilka złapanym Zającem (Oswój go)",
+        label: "Złóż mu w ofierze schwytanego Zająca Patrika",
         style: "truth",
         onClick: () => {
           fs.hasRabbit = false;
           fs.wolfState = "friendly";
           fs.wolf.active = false;
-          activateFollower(fs.followers.wolf, fs.wolf.x, fs.wolf.y, fs.wolf.x < player.x ? 1 : -1);
+          globalState.corruption += 1;
+          activateFollower(fs.followers.wolf, fs.wolf.x, fs.wolf.y, fs.wolf.x < player.x ? 1 : -1, "wolf");
           updateHud();
-          openModal({
-            title: "Wilk — Oswojony Przyjaciel",
-            rightPortrait: spritePaths.wolf,
-            rightName: "Wilk",
-            body:
-              "Wilk rzuca się łapczywie na Zająca Patrika. Gdy zaspokaja głód, kładzie łeb nisko i podchodzi spokojnie do Twojej nogi.\n\n" +
-              "Od teraz Wilk jest oswojony — słucha Cię i nie skrzywdzi Czerwonego Kapturka.",
-            choices: [{ label: "Ruszaj dalej z Wilkiem", onClick: closeModal }]
+          closeModal();
+          openSceneCutscene({
+            sceneId: "poswiecenie_patrika",
+            badge: "KONSEKWENCJA — OFIARA",
+            title: "Krwawa Przysięga Głodu",
+            caption:
+              "Puszczasz drżącego Zająca na mech. Zanim zdążysz odwrócić wzrok, głód Wilka znajduje ujście — cichy trzask, szare futerko opadające jak popiół i ciepła czerwień na korzeniach.\n\n" +
+              "Gdy bestia podnosi łeb, nie ma już w nim szaleństwa. Podchodzi cicho do twojej nogi i kładzie pysk przy twojej dłoni. Związałeś go ofiarą.",
+            tone: "crimson",
+            onContinue: () => {
+              openModal({
+                title: "Wilk — Milczący Strażnik",
+                rightPortrait: "wolf",
+                rightName: "Wilk",
+                body:
+                  "„Czysta krew za czysty dług. Nie tknę jej w sercu lasu — i pójdę za tobą aż pod próg chatki. Jeśli wyjdę z tej księgi żywy, pójdę za tobą i dalej.”",
+                choices: [{ label: "Ruszaj dalej z Wilkiem", onClick: closeModal }]
+              });
+            }
           });
         }
       });
@@ -3861,28 +4578,28 @@
 
     if (fs.hasRifle) {
       choices.push({
-        label: "Zagróź Wilkowi Strzelbą od Myśliwego",
+        label: "Wyceluj w niego ze Strzelby Myśliwego i zmuś do posłuszeństwa",
         style: "crimson",
         onClick: () => {
           fs.wolfState = "threatened";
           fs.wolf.active = false;
-          activateFollower(fs.followers.wolf, fs.wolf.x, fs.wolf.y, fs.wolf.x < player.x ? 1 : -1);
+          activateFollower(fs.followers.wolf, fs.wolf.x, fs.wolf.y, fs.wolf.x < player.x ? 1 : -1, "wolf");
           updateHud();
           openModal({
-            title: "Wilk — Zastraszony",
-            rightPortrait: spritePaths.wolf,
+            title: "Wilk — Ujarzmiony Strachem",
+            rightPortrait: "wolf",
             rightName: "Wilk",
             body:
-              "Celujesz ze strzelby. Wilk warczy wściekle, ale cofa się i rusza za Tobą z podkulonym ogonem.\n\n" +
-              "Jest pełen paniki i głodu — strach nie zabił jego instynktu.",
-            choices: [{ label: "Ruszaj dalej", onClick: closeModal }]
+              "Szczęk odwodzonego kurka odbija się echem między pniami. Wilk cofa się o krok, odsłaniając pożółkłe kły; jego grzbiet drży z wściekłości i głodu.\n\n" +
+              "„Żelazo rzeźnika... Pójdę za tobą, skoro mierzysz mi między oczy. Ale strach nie syci żołądka, Wędrowcze. Gdy poczuję zapach czerwieni, nie ręczę ani za nią, ani za siebie.”",
+            choices: [{ label: "Prowadź zastraszonego Wilka", onClick: closeModal }]
           });
         }
       });
     }
 
     choices.push({
-      label: "Odejdź bez oswajania Wilka",
+      label: "Zostaw go własnemu głodowi i odejdź w gęstwinę",
       onClick: () => {
         fs.wolfState = "wild";
         fs.wolf.active = false;
@@ -3893,11 +4610,83 @@
 
     openModal({
       title: "Wilk",
-      rightPortrait: spritePaths.wolf,
+      rightPortrait: "wolf",
       rightName: "Wilk",
       body:
-        "„Grrr... Czuję zapach tej dziewczynki w czerwieni ze środka lasu. Jestem zbyt głodny, żeby ją wypuścić.”",
+        "Z mroku między korzeniami wyłania się chuda, ogromna sylwetka o futrze posklejanym żywicą i błotem. Zamiast warkotu słyszysz chrapliwy szept.\n\n" +
+        "„Czuję ją stąd — stoi w środku labiryntu i niesie w koszyku coś, co wcale nie pachnie chlebem. Mój głód rozrywa mi żebra... Przyniosłeś mi ofiarę, czy tylko kolejne kłamstwo?”",
       choices
+    });
+  }
+
+  // Pomocnik: uruchamia pełnoekranową scenę narodzin Pożeraczki (Kapturek zabija Wilka i zakłada jego futro!)
+  function triggerKapturekWolfFurScene() {
+    const fs = forestState;
+    fs.kapturekState = "devourer";
+    fs.wolfState = "slain_by_kapturek";
+    fs.hasRifle = false;
+    fs.hasBasket = true;
+    fs.wolf.active = false;
+    fs.kapturek.active = false;
+    fs.followers.wolf.active = false;
+    activateFollower(fs.followers.kapturek, fs.kapturek.x, fs.kapturek.y, 1, "kapturek");
+    globalState.corruption += 2;
+    updateHud();
+
+    closeModal();
+    openSceneCutscene({
+      sceneId: "kapturek_futro_wilka",
+      badge: "KONSEKWENCJA — SKÓRA WILKA",
+      title: "Narodziny Pożeraczki",
+      caption:
+        "Huk wystrzału rozrywa mgłę. Wilk pada na kolana z zaskoczeniem w oczach — nie spodziewał się chłodu w jej uśmiechu.\n\n" +
+        "Zanim zdążysz drgnąć, Czerwony Kapturek klęka nad drgającym ciałem, rozcina skórę krótkim nożem z koszyka i z niemal nabożną czułością zarzuca krwawe, jeszcze ciepłe wilcze futro na swój szkarłatny płaszcz.",
+      tone: "crimson",
+      onContinue: () => {
+        openModal({
+          title: "Czerwony Kapturek — W Wilczej Skórze",
+          rightPortrait: "kapturek",
+          rightName: "Pożeraczka",
+          body:
+            "Spod szarego futra spływają na jej policzki ciemne strużki krwi. Oddycha głęboko, z zamkniętymi oczami, jakby właśnie założyła najdroższą suknię.\n\n" +
+            "„Teraz już nigdy ode mnie nie ucieknie. Jest ciepły... dokładnie tak, jak obiecywała ta historia. Chodź, mój myśliwy. Babcia czeka na końcu ścieżki — czas sprawdzić, kto w tym lesie naprawdę nosi zęby.”",
+          choices: [{ label: "Prowadź Pożeraczkę do Chatki Babci", onClick: closeModal }]
+        });
+      }
+    });
+  }
+
+  // Pomocnik: uruchamia pełnoekranową scenę rozszarpania Kapturka przez Wilka
+  function triggerWolfKillsKapturekScene(wasThreatened) {
+    const fs = forestState;
+    fs.kapturekState = "dead";
+    fs.kapturek.active = false;
+    fs.hasBasket = true;
+    globalState.corruption += 1;
+    updateHud();
+
+    const detail = wasThreatened
+      ? "Zastraszony lufą Wilk nie wytrzymuje napięcia — na widok szkarłatnego kaptura rzuca się naprzód z dzikim skowytem, zanim zdążysz unieść broń."
+      : "Wygłodniały cień wyskakuje z paproci bez jednego dźwięku. Czerwony Kapturek nawet nie krzyczy — jej oczy do ostatniej sekundy pozostają szeroko otwarte i dziwnie spokojne.";
+
+    closeModal();
+    openSceneCutscene({
+      sceneId: "wilk_rozszarpuje_kapturka",
+      badge: "KONSEKWENCJA — KREW W SERCU LASU",
+      title: "Rozdarty Szkarłat",
+      caption: `${detail}\n\nPo krótkiej szamotaninie na ścieżce zostaje tylko strzęp czerwonego materiału i ciężki, wiklinowy koszyk. Musisz zanieść go Babci sam.`,
+      tone: "crimson",
+      onContinue: () => {
+        openModal({
+          title: "Czerwony Kapturek — Porzucony Koszyk",
+          rightPortrait: "kapturek",
+          rightName: "Cisza na Ścieżce",
+          body:
+            "Podnosisz wiklinowy koszyk. Pod czerwoną chustą, oprócz chleba i butelki ciemnego wina, spoczywa krótki, wyostrzony nóż rzeźnicki.\n\n" +
+            "Cokolwiek zamierzała zrobić u Babci, teraz ciężar tego koszyka spoczywa na twoich barkach.",
+          choices: [{ label: "Zabierz koszyk i idź pod Chatkę Babci", onClick: closeModal }]
+        });
+      }
     });
   }
 
@@ -3905,69 +4694,132 @@
   function talkToKapturek() {
     const fs = forestState;
 
-    // Jeśli Wilk jest dziki lub zastraszony -> rozszarpuje Kapturka!
+    // 1. Wilk jest dziki lub zastraszony
     if (fs.wolfState === "wild" || fs.wolfState === "threatened") {
-      fs.kapturekState = "dead";
-      fs.kapturek.active = false;
-      fs.hasBasket = true;
-      updateHud();
+      if (fs.hasRifle) {
+        openModal({
+          title: "Czerwony Kapturek — Chwila Przełomu",
+          rightPortrait: "kapturek",
+          rightName: "Czerwony Kapturek",
+          body:
+            "Z gęstwiny wysuwa się drżący z głodu i wściekłości Wilk — za chwilę rzuci się prosto na dziewczynę. Ona jednak nie robi ani kroku wstecz. Jej wzrok prześlizguje się na Strzelbę w twoich dłoniach.\n\n" +
+            "„Nie odganiaj go... Daj mi to żelazo, Wędrowcze. Chcę zatrzymać jego ciepło przy sobie na zawsze. Pozwól mi skończyć tę bajkę po swojemu.”",
+          choices: [
+            {
+              label: "Rzuć jej Strzelbę i pozwól rozprawić się z Wilkiem",
+              style: "crimson",
+              onClick: triggerKapturekWolfFurScene
+            },
+            {
+              label: "Cofnij broń — nie wkładaj żelaza w jej dłonie",
+              onClick: () => triggerWolfKillsKapturekScene(fs.wolfState === "threatened")
+            }
+          ]
+        });
+        return;
+      }
 
-      const reason =
-        fs.wolfState === "threatened"
-          ? "Zastraszony Strzelbą Wilk wpada w szał na widok czerwonego płaszcza i natychmiast rzuca się na Czerwonego Kapturka!"
-          : "Nieoswojony Wilk wyskakuje z gęstwiny i rozszarpuje Czerwonego Kapturka, zanim zdążysz ją ostrzec!";
-
-      openModal({
-        title: "Czerwony Kapturek — Tragedia w środku lasu",
-        rightPortrait: spritePaths.kapturek,
-        rightName: "Czerwony Kapturek",
-        body:
-          `${reason}\n\nNa ścieżce zostaje tylko jej wiklinowy koszyk. Podnosisz go — musisz teraz sam dostarczyć koszyk Babci w najdalszym punkcie lasu.`,
-        choices: [{ label: "Zabierz koszyk i idź do Chatki Babci", onClick: closeModal }]
-      });
+      triggerWolfKillsKapturekScene(fs.wolfState === "threatened");
       return;
     }
 
-    // Jeśli Wilk oswojony -> Kapturek przeżywa!
+    // 2. Wilk oswojony ofiarą z Patrika -> głęboka rozmowa z Kapturkiem
     if (fs.wolfState === "friendly") {
-      fs.kapturekState = "following";
-      fs.kapturek.active = false;
-      fs.hasBasket = true;
-      activateFollower(fs.followers.kapturek, fs.kapturek.x, fs.kapturek.y, 1);
-      updateHud();
+      const choices = [];
+      if (!fs.kapturekProbed) {
+        choices.push({
+          label: "„Nie boisz się go. Co właściwie niesiesz w tym koszyku?”",
+          style: "truth",
+          onClick: () => {
+            fs.kapturekProbed = true;
+            globalState.insight++;
+            updateHud();
+            openModal({
+              title: "Czerwony Kapturek — Zapach Żelaza",
+              rightPortrait: "kapturek",
+              rightName: "Czerwony Kapturek",
+              body:
+                "Dziewczyna unosi rąbek czerwonej chusty tylko na sekundę — pod bochenkiem chleba błyska stal noża do skórowania.\n\n" +
+                "„Trochę wina, trochę ziół... i coś na wypadek, gdyby miłość wymagała otwarcia czyjegoś serca dosłownie. Babcia zawsze mówiła, że w tym lesie przeżywa tylko ten, kto pierwszy połknie cudzy głód. Ty go ujarzmiłeś. To... fascynujące.”",
+              choices: [{ label: "Wróć do rozmowy (Wgląd +1)", onClick: talkToKapturek }]
+            });
+          }
+        });
+      }
+      choices.push({
+        label: "„Chodźmy. Odprowadzimy cię z Wilkiem pod próg Babci.”",
+        onClick: () => {
+          fs.kapturekState = "following";
+          fs.kapturek.active = false;
+          fs.hasBasket = true;
+          activateFollower(fs.followers.kapturek, fs.kapturek.x, fs.kapturek.y, 1, "kapturek");
+          updateHud();
+          closeModal();
+        }
+      });
+
       openModal({
         title: "Czerwony Kapturek",
-        rightPortrait: spritePaths.kapturek,
+        rightPortrait: "kapturek",
         rightName: "Czerwony Kapturek",
         body:
-          "„Och! Ten wielki Wilk... on wcale nie chce mnie zjeść! Słucha Cię jak wierny pies.\n\n" +
-          "Pomożesz mi zanieść koszyk do Chatki Babci na samym końcu lasu?”",
-        choices: [{ label: "Idziemy razem do Chatki Babci", onClick: closeModal }]
+          "Dziewczyna pochyla się lekko, przyglądając się oswojonemu Wilkowi przy twojej nodze. Na jej bladej twarzy pojawia się cień niepokojącego podziwu.\n\n" +
+          "„Na jego pysku wciąż schnie krew małego stworzenia... Nakarmiłeś bestię czyjąś niewinnością, żeby słuchała twojego głosu. Zaprowadzisz nas oboje do Chatki Babci, Wędrowcze?”",
+        choices
       });
       return;
     }
 
-    // Jeśli gracz jeszcze nie spotkał Wilka
+    // 3. Wilk jeszcze nie został spotkany
+    const choices = [];
+    if (!fs.kapturekProbed) {
+      choices.push({
+        label: "„Stoisz sama pośrodku mroku i wcale nie drżysz. Czego tu szukasz?”",
+        style: "truth",
+        onClick: () => {
+          fs.kapturekProbed = true;
+          openModal({
+            title: "Czerwony Kapturek — Grzech Obsesji",
+            rightPortrait: "kapturek",
+            rightName: "Czerwony Kapturek",
+            body:
+              "Jej palce powoli gładzą brzeg szkarłatnego kaptura. Z oddali niesie się ciche stąpanie łap w paprociach.\n\n" +
+              "„Wszyscy mówią, że mam uciekać przed Wilkiem. Ale jak uciekać przed jedyną istotą w tym lesie, która potrafi pragnąć tak mocno, że aż boli? Jeśli ktoś odejdzie, przestaje być mój. Dopiero kiedy go pochłoniesz — albo włożysz na siebie — zostaje na zawsze.”",
+            choices: [{ label: "Wróć do rozmowy", onClick: talkToKapturek }]
+          });
+        }
+      });
+    }
+
+    if (fs.hasRifle) {
+      choices.push({
+        label: "Wręcz jej Strzelbę Myśliwego — „Skoro tak go pragniesz, sama zakończ to spotkanie”",
+        style: "crimson",
+        onClick: triggerKapturekWolfFurScene
+      });
+    }
+
+    choices.push({
+      label: "Weź jej koszyk i ruszaj z nią prosto do Chatki Babci",
+      onClick: () => {
+        fs.kapturekState = "following";
+        fs.kapturek.active = false;
+        fs.hasBasket = true;
+        activateFollower(fs.followers.kapturek, fs.kapturek.x, fs.kapturek.y, 1, "kapturek");
+        updateHud();
+        closeModal();
+      }
+    });
+    choices.push({ label: "„Zaczekaj tutaj — najpierw zbadam resztę tego lasu.”", onClick: closeModal });
+
     openModal({
       title: "Czerwony Kapturek",
-      rightPortrait: spritePaths.kapturek,
+      rightPortrait: "kapturek",
       rightName: "Czerwony Kapturek",
       body:
-        "„Boję się iść dalej sama — w krzakach coś warczy. Czy możesz najpierw zająć się Wilkiem albo zabrać mnie bezpiecznie do Babci?”",
-      choices: [
-        {
-          label: "Zabierz jej koszyk i idź z nią do Chatki Babci",
-          onClick: () => {
-            fs.kapturekState = "following";
-            fs.kapturek.active = false;
-            fs.hasBasket = true;
-            activateFollower(fs.followers.kapturek, fs.kapturek.x, fs.kapturek.y, 1);
-            updateHud();
-            closeModal();
-          }
-        },
-        { label: "Najpierw przeszukam resztę lasu", onClick: closeModal }
-      ]
+        "Pośrodku rozdroża stoi drobna dziewczyna w ciemnoszkarłatnym płaszczu. Jej oczy są zbyt spokojne, a z wiklinowego koszyka sączy się słodkawa woń wina i żelaza.\n\n" +
+        "„Słyszę ciężki oddech w krzakach od godziny. Nie mam nic przeciwko temu, by w końcu wyszedł... ale wolałabym nie iść do Babci z pustymi rękami. Pomóż mi zdecydować, jak skończy się ten spacer.”",
+      choices
     });
   }
 
@@ -3977,184 +4829,396 @@
 
     if (!fs.hasBasket && fs.kapturekState === "waiting") {
       openModal({
-        title: "Chatka Babci",
+        title: "Chatka Babci — Zamknięty Akt",
         rightPortrait: "grandma",
         rightName: "Babcia",
-        body: "„Drzwi są uchylone, ale nie widzę mojej wnuczki ani koszyka... Najpierw znajdź Czerwonego Kapturka w środku labiryntu.”",
-        choices: [{ label: "Wróć do lasu", onClick: closeModal }]
+        body:
+          "Stara kobieta stoi w półmroku ganku. Nad jej głową, wyryty w futrynie drzwi, majaczy zatarty Żółty Znak.\n\n" +
+          "„Pachniesz atramentem i pustą stroną, przybyszu. Moja wnuczka wciąż stoi w sercu lasu z koszykiem, a bestia i łowca krążą między pniami. Nie możesz przeczytać ostatniego rozdziału, zanim nie przejdziesz przez środek opowieści.”",
+        choices: [{ label: "Wróć w głąb lasu", onClick: closeModal }]
       });
       return;
     }
 
     const choices = [];
 
-    // Scenariusz 1: Kapturek ZJEDZONY (idziemy sami z koszykiem)
-    if (fs.kapturekState === "dead") {
+    // SCENARIUSZ 0: Kapturek w Wilczej Skórze (Pożeraczka!)
+    if (fs.kapturekState === "devourer") {
       choices.push({
-        label: "Poświęć Wilka, aby zamknąć legendę (przeżywa sama Babcia)",
-        onClick: () =>
-          finishForestTale({
-            route: "original",
-            orbColor: "gold",
-            orbLabel: "Złota Kula (Kula Legendy)",
-            title: "Droga I — Oryginalne zakończenie (Gorzki wariant)",
-            summary:
-              "Oddajesz Wilka Myśliwemu, by zamknąć legendę. Strzał kończy życie bestii.\n\n" +
-              "Babcia przeżywa samotnie w swojej chatce, ściskając koszyk po wnuczce.",
-            souvenirs: [
-              { name: "Czerwona Wstążka", modLabel: "+30 do prędkości ruchu", speedAdd: 30 },
-              { name: "Kieł Wilka", modLabel: "+35 do prędkości ruchu", speedAdd: 35 }
-            ]
-          })
-      });
-
-      choices.push({
-        label: "Daj Myśliwemu zabić Babcię, a Wilkowi daj wolność (Sad End)",
+        label: "Odstąp od progu i pozwól Pożeraczce wejść do Chatki Babci",
         style: "crimson",
         onClick: () =>
           finishForestTale({
             route: "evil",
+            endingKey: "pozeraczka",
             orbColor: "crimson",
-            orbLabel: "Karmazynowa Kula (Kula Zdrady)",
-            title: "Zakończenie Ciemne — Wolność Wilka",
+            orbLabel: "Karmazynowa Kula (Pieczęć Obsesji)",
+            title: "Droga II — Koronacja Pożeraczki",
             summary:
-              "Odwracasz wzrok, gdy Myśliwy wchodzi do chatki Babci. W zamian otwierasz Wilkowi drogę w głąb lasu — bestia znika na wolności.",
-            souvenirs: [{ name: "Złamane Okulary Babci", modLabel: "+30 do prędkości ruchu", speedAdd: 30 }]
+              "Myśliwy opuszcza broń i cofa się w ciemność lasu, widząc potwora w futrze bestii. Kapturek delikatnie dotyka twego ramienia zakrwawioną dłonią i wchodzi za próg chatki.\n\n" +
+              "Drzwi zamykają się cicho. Z wnętrza nie dobiega żaden krzyk — jedynie spokojny szept, że teraz cała rodzina jest już w jednym, ciepłym wnętrzu. Grzech Nieczystości rozkwitł w pełni.",
+            devourer: true,
+            corruptionAdd: 2,
+            souvenirs: [
+              { name: "Wilcza Skóra Kapturka", modLabel: "+45 do prędkości ruchu (+1 Skaza)", speedAdd: 45, corruptionAdd: 1 },
+              { name: "Złamane Okulary Babci", modLabel: "+30 do prędkości ruchu", speedAdd: 30 }
+            ],
+            cutscene: {
+              sceneId: "ending_kapturek_karmazyn_pozeraczka",
+              badge: "ZAKOŃCZENIE — OBSESJA",
+              title: "Pożeraczka na Progu Chatki",
+              caption:
+                "W zakrwawionym futrze zabitego Wilka Kapturek przekracza próg Chatki Babci. Granica między ofiarą a bestią zniknęła na zawsze — a jej śmiech wsiąka w karty księgi i w lochy Biblioteki.",
+              tone: "crimson"
+            }
           })
       });
 
-      if (fs.hasRifle || fs.knowsHunterPlan) {
+      if (fs.knowsHunterPlan || globalState.insight >= 1) {
         choices.push({
-          label: "Zdemaskuj i zabij Myśliwego, ratując Babcię (Odkrycie Prawdy)",
+          label: "Wyjaw kłamstwo Myśliwego i wskaż go Pożeraczce jako prawdziwą zwierzynę",
           style: "truth",
-          onClick: () =>
-            finishForestTale({
-              route: "truth",
-              orbColor: "blue",
-              orbLabel: "Błękitna Kula (Kula Prawdy)",
-              title: "Droga III — Odkrycie Prawdy (Wariant A)",
-              summary:
-                "Nie dajesz się zwieść Myśliwemu — zabijasz go, zanim zdąży przekroczyć próg chatki.\n\n" +
-                "Kapturek nie żyje, ale Babcia zostaje ocalona i zna prawdę o tym, kto był prawdziwym potworem tego lasu.",
-              souvenirs: [
-                { name: "Nabój Myśliwego", modLabel: "+35 do prędkości ruchu", speedAdd: 35 },
-                { name: "Złamane Okulary Babci", modLabel: "+30 do prędkości ruchu", speedAdd: 30 }
-              ]
-            })
+          onClick: () => {
+            closeModal();
+            openSceneCutscene({
+              sceneId: "zdemaskowanie_mysliwego",
+              badge: "KONSEKWENCJA — ZDEMASKOWANIE",
+              title: "Zakrwawiony Klucz",
+              caption:
+                "Zrywasz z pasa Myśliwego zakrwawiony klucz i rzucasz go pod stopy Babci. Zanim łowca zdąży przeładować, Pożeraczka rzuca się w mrok jak szkarłatny cień — las wreszcie dostaje krew właściwego rzeźnika.",
+              tone: "blue",
+              onContinue: () =>
+                finishForestTale({
+                  route: "truth",
+                  endingKey: "prawda_pozeraczki",
+                  orbColor: "blue",
+                  orbLabel: "Błękitna Kula (Pieczęć Prawdy)",
+                  title: "Droga III — Krwawa Prawda",
+                  summary:
+                    "Myśliwy ginie pod progiem chatki, nim zdążył skrzywdzić Babcię. Pożeraczka znika w gęstwinie w wilczym futrze, zostawiając ci na ścieżce zakrwawiony nabój i cichą obietnicę, że jeszcze się spotkacie.\n\n" +
+                    "Babcia zamyka oczy ze łzami ulgi i szepcze, że żółty znak nad drzwiami właśnie pękł.",
+                  devourer: true,
+                  insightAdd: 1,
+                  souvenirs: [
+                    { name: "Wilcza Skóra Kapturka", modLabel: "+45 do prędkości ruchu (+1 Skaza)", speedAdd: 45, corruptionAdd: 1 },
+                    { name: "Nabój Myśliwego", modLabel: "+35 do prędkości ruchu", speedAdd: 35 }
+                  ],
+                  cutscene: {
+                    sceneId: "ending_kapturek_blekit_prawda",
+                    badge: "ZAKOŃCZENIE — PRAWDA",
+                    title: "Pęknięcie Zasłony",
+                    caption:
+                      "Ciało Myśliwego stygnie przed progiem, a Babcia zna już całą prawdę. Na krawędzi księgi pęka cienka żółta linia — jakby ktoś za kulisami stracił na chwilę kontrolę nad tekstem.",
+                    tone: "blue"
+                  }
+                })
+            });
+          }
         });
       }
 
+      choices.push({
+        label: "Rzuć koszyk między nich i zamknij księgę, podtrzymując pozór baśni",
+        onClick: () =>
+          finishForestTale({
+            route: "original",
+            endingKey: "krucha_maska",
+            orbColor: "gold",
+            orbLabel: "Złota Kula (Pieczęć Legendy)",
+            title: "Droga I — Krucha Maska Legendy",
+            summary:
+              "Korzystając z osłupienia Myśliwego i Kapturka, składasz koszyk u stóp Babci i zamykasz akt, zanim na ganku poleje się kolejna krew.\n\n" +
+              "Księga przyjmuje Złotą Pieczęć, choć pod powierzchnią papieru wciąż drży gniew nieukończonego polowania.",
+            souvenirs: [{ name: "Czerwona Wstążka", modLabel: "+30 do prędkości ruchu", speedAdd: 30 }],
+            cutscene: {
+              sceneId: "ending_kapturek_zlota_legenda",
+              badge: "ZAKOŃCZENIE — LEGENDA",
+              title: "Maska Baśni",
+              caption:
+                "Koszyk trafia do rąk Babci, a drzwi chatki zamykają się przed mrokiem lasu. Klasyczna opowieść została ocalona — przynajmniej na zewnątrz.",
+              tone: "gold"
+            }
+          })
+      });
+
       openModal({
-        title: "Chatka Babci — Konfrontacja z Myśliwym",
-        rightPortrait: spritePaths.hunter,
+        title: "Chatka Babci — Próg Pożeraczki",
+        rightPortrait: "hunter",
         rightName: "Myśliwy",
         body:
-          "Docierasz z koszykiem pod chatkę Babci. Z cienia wychodzi Myśliwy ze strzelbą, a za Tobą warczy Wilk.\n\n" +
-          "„Dziewczynka nie żyje... Została tylko Babcia i ta bestia. Wybieraj, co teraz zrobimy.”",
+          "Przed schodkami chatki czeka już Myśliwy. Kiedy jednak z mgły wychodzi obok ciebie Czerwony Kapturek w krwawym futrze Wilka, z jej palców kapie czerwień, a wilcze uszy rzucają długi cień na ganek — twarz łowcy bieleje.\n\n" +
+          "„Coś ty z nią zrobił, szaleńcze?! To nie jest już dziewczynka... Odsuń się od niej, póki mam jeszcze jeden nabój!”",
         choices
       });
       return;
     }
 
-    // Scenariusz 2: Kapturek ŻYJE (i Wilk oswojony lub nie spotkany)
-    if (fs.wolfState === "friendly") {
+    // SCENARIUSZ 1: Kapturek ZJEDZONY (idziemy sami z koszykiem)
+    if (fs.kapturekState === "dead") {
       choices.push({
-        label: "Poświęć Wilka, aby ocalić Kapturka przed Myśliwym (Oryginalne)",
+        label: "Wydaj Wilka na strzał Myśliwego, by zamknąć legendę (przeżywa sama Babcia)",
         onClick: () =>
           finishForestTale({
             route: "original",
+            endingKey: "gorzka_legenda",
             orbColor: "gold",
-            orbLabel: "Złota Kula (Kula Legendy)",
-            title: "Droga I — Oryginalne zakończenie",
+            orbLabel: "Złota Kula (Pieczęć Legendy)",
+            title: "Droga I — Gorzka Maska Legendy",
             summary:
-              "Poświęcasz oswojonego Wilka, aby powstrzymać Myśliwego i bezpiecznie wprowadzić Czerwonego Kapturka do chatki Babci.\n\n" +
-              "Babcia i Kapturek żyją. Baśń odzyskuje swoją klasyczną twarz.",
+              "Ustępujesz z linii strzału. Huk kończy życie bestii, a Myśliwy odchodzi w las bez słowa, chowając swój sekret na kolejne koło.\n\n" +
+              "Babcia zostaje sama na progu chatki, przyciskając do piersi pusty koszyk i zakrwawioną wstążkę po wnuczce.",
             souvenirs: [
-              { name: "Futerko Patrika", modLabel: "+35 do prędkości ruchu", speedAdd: 35 },
+              { name: "Czerwona Wstążka", modLabel: "+30 do prędkości ruchu", speedAdd: 30 },
               { name: "Kieł Wilka", modLabel: "+35 do prędkości ruchu", speedAdd: 35 }
-            ]
+            ],
+            cutscene: {
+              sceneId: "ending_kapturek_zlota_legenda",
+              badge: "ZAKOŃCZENIE — LEGENDA",
+              title: "Samotny Próg",
+              caption:
+                "Strzał ucina warczenie bestii. Babcia przeżywa samotnie za drzwiami chatki, ściskając koszyk, który nigdy nie miał dotrzeć bez swojej właścicielki.",
+              tone: "gold"
+            }
           })
       });
 
       choices.push({
-        label: "Zabij Kapturka, a z Wilkiem zabij Myśliwego i zostań przyjaciółmi (Odkrycie Prawdy)",
+        label: "Odwróć wzrok — oddaj Babcię Myśliwemu, a Wilkowi otwórz drogę w mrok",
+        style: "crimson",
+        onClick: () =>
+          finishForestTale({
+            route: "evil",
+            endingKey: "wolnosc_wilka",
+            orbColor: "crimson",
+            orbLabel: "Karmazynowa Kula (Pieczęć Zdrady)",
+            title: "Droga II — Wolność Bestii",
+            summary:
+              "Stajesz z boku, gdy Myśliwy wchodzi do ciepłego wnętrza chatki. W zamian rzucasz Wilkowi wolną ścieżkę — drapieżnik spogląda na ciebie przez sekundę i znika bezgłośnie w nocnym borze.\n\n" +
+              "Światło w oknach chatki gaśnie jedno po drugim.",
+            corruptionAdd: 2,
+            souvenirs: [{ name: "Złamane Okulary Babci", modLabel: "+30 do prędkości ruchu", speedAdd: 30 }],
+            cutscene: {
+              sceneId: "ending_kapturek_karmazyn_wolnosc_wilka",
+              badge: "ZAKOŃCZENIE — ZDRADA",
+              title: "Wygasłe Okna",
+              caption:
+                "Pozwalasz łowcy dokończyć jego dawny rachunek. Za plecami gasną okna chatki Babci, a uwolniony Wilk rozpływa się w ciemności lasu.",
+              tone: "crimson"
+            }
+          })
+      });
+
+      if (fs.hasRifle || fs.knowsHunterPlan) {
+        choices.push({
+          label: "Zdemaskuj Myśliwego i zabij go, zanim przekroczy próg Babci",
+          style: "truth",
+          onClick: () => {
+            closeModal();
+            openSceneCutscene({
+              sceneId: "zdemaskowanie_mysliwego",
+              badge: "KONSEKWENCJA — ZDEMASKOWANIE",
+              title: "Prawdziwy Potwór Lasu",
+              caption:
+                "Ujawniasz zakrwawiony klucz ukryty przy pasie łowcy. Zanim Myśliwy zdąży unieść lufę w stronę staruszki, pada w mokre liście przed schodkami.",
+              tone: "blue",
+              onContinue: () =>
+                finishForestTale({
+                  route: "truth",
+                  endingKey: "prawda_babci",
+                  orbColor: "blue",
+                  orbLabel: "Błękitna Kula (Pieczęć Prawdy)",
+                  title: "Droga III — Przebicie Zasłony (Ocalenie Babci)",
+                  summary:
+                    "Nie dałeś się zwieść masce obrońcy. Myśliwy ginie przed progiem, a Babcia — choć opłakuje wnuczkę — bierze twoją dłoń i wyznaje, że żółty znak na drzwiach wiąże ten las z kimś, kto siedzi po drugiej stronie okładki.",
+                  insightAdd: 1,
+                  souvenirs: [
+                    { name: "Nabój Myśliwego", modLabel: "+35 do prędkości ruchu", speedAdd: 35 },
+                    { name: "Złamane Okulary Babci", modLabel: "+30 do prędkości ruchu", speedAdd: 30 }
+                  ],
+                  cutscene: {
+                    sceneId: "ending_kapturek_blekit_prawda",
+                    badge: "ZAKOŃCZENIE — PRAWDA",
+                    title: "Światło na Progu",
+                    caption:
+                      "Łowca leży martwy w błocie. Babcia ocalała i jako pierwsza nazywa po imieniu kłamstwo, które trzymało las w pętli.",
+                    tone: "blue"
+                  }
+                })
+            });
+          }
+        });
+      }
+
+      openModal({
+        title: "Chatka Babci — Rachunek Krwi",
+        rightPortrait: "hunter",
+        rightName: "Myśliwy",
+        body:
+          "Stajesz przed chatką z pustym, zakrwawionym koszykiem. Z cienia ganku wychodzi Myśliwy ze strzelbą, a w ciemności za twoimi plecami błyszczą ślepia Wilka.\n\n" +
+          "„Mała w czerwieni nie dotarła. Szkoda... a może wygodniej dla nas obu. Została stara kobieta za drzwiami i ta bestia za tobą. Jakie zdanie dopiszesz na końcu tej strony?”",
+        choices
+      });
+      return;
+    }
+
+    // SCENARIUSZ 2: Kapturek ŻYJE (Wilk oswojony lub ominięty)
+    if (fs.wolfState === "friendly") {
+      choices.push({
+        label: "Poświęć oswojonego Wilka, by powstrzymać Myśliwego i wprowadzić Kapturka do Babci",
+        onClick: () =>
+          finishForestTale({
+            route: "original",
+            endingKey: "klasyczna_ofiara",
+            orbColor: "gold",
+            orbLabel: "Złota Kula (Pieczęć Legendy)",
+            title: "Droga I — Cena Klasycznej Legendy",
+            summary:
+              "Oswojony Wilk nie ucieka — patrzy na ciebie ze spokojnym zrozumieniem i rzuca się na lufę Myśliwego, dając ci czas na wprowadzenie Kapturka za próg.\n\n" +
+              "Babcia i wnuczka żyją, ale w trawie pod schodkami stygnie jedyne stworzenie, które ci zaufało.",
+            souvenirs: [
+              { name: "Futerko Patrika", modLabel: "+35 do prędkości ruchu", speedAdd: 35 },
+              { name: "Kieł Wilka", modLabel: "+35 do prędkości ruchu", speedAdd: 35 }
+            ],
+            cutscene: {
+              sceneId: "ending_kapturek_zlota_legenda",
+              badge: "ZAKOŃCZENIE — LEGENDA",
+              title: "Ofiara na Progu",
+              caption:
+                "Wilk przyjmuje strzał przeznaczony dla Kapturka. Drzwi chatki zamykają się za ocalonymi, a baśń odzyskuje swoją klasyczną, gorzką twarz.",
+              tone: "gold"
+            }
+          })
+      });
+
+      choices.push({
+        label: "Poświęć Kapturka i obróć z Wilkiem ostrze na Myśliwego (Wierność Bestii)",
         style: "truth",
         onClick: () =>
           finishForestTale({
             route: "truth",
+            endingKey: "pakt_z_wilkiem",
             orbColor: "blue",
-            orbLabel: "Błękitna Kula (Kula Prawdy)",
-            title: "Droga III — Odkrycie Prawdy (Pakt z Wilkiem)",
+            orbLabel: "Błękitna Kula (Pieczęć Prawdy)",
+            title: "Droga III — Przysięga Wilka",
             summary:
-              "Wybierasz lojalność wobec Wilka kosztem Czerwonego Kapturka. Wściekły Wilk rozszarpuje Myśliwego pod chatką, ratując Was oboje.\n\n" +
-              "Prawda o Myśliwym wyszła na jaw, a Wilk przysiągł Ci wieczną wierność.",
+              "Odrzucasz obsesję dziewczyny i wybierasz lojalność wobec drapieżnika. Gdy Kapturek pada w zamieszaniu, wściekły Wilk rozszarpuje Myśliwego pod gankiem.\n\n" +
+              "Prawda o łowcy wyszła na jaw w krwi, a Wilk położył pysk przy twojej dłoni — zostanie przy tobie we wszystkich kolejnych księgach.",
             wolfSurvivesFriendly: true,
-            souvenirs: [{ name: "Futerko Patrika", modLabel: "+35 do prędkości ruchu", speedAdd: 35 }]
+            corruptionAdd: 1,
+            souvenirs: [{ name: "Futerko Patrika", modLabel: "+35 do prędkości ruchu", speedAdd: 35 }],
+            cutscene: {
+              sceneId: "ending_kapturek_blekit_prawda",
+              badge: "ZAKOŃCZENIE — PRAWDA I KREW",
+              title: "Wierny Cień",
+              caption:
+                "Myśliwy nie żyje, a las cichnie. Oswojony Wilk ociera zakrwawiony pysk o mech i rusza za tobą w stronę wyjścia z księgi.",
+              tone: "blue"
+            }
           })
       });
 
       if (fs.knowsHunterPlan) {
         choices.push({
-          label: "Zdemaskuj plan Myśliwego i obróć na niego oswojonego Wilka (Ocal Kapturka i Babcię!)",
+          label: "Zdemaskuj zakrwawiony klucz Myśliwego i spuść na niego oswojonego Wilka",
           style: "truth",
-          onClick: () =>
-            finishForestTale({
-              route: "truth",
-              orbColor: "blue",
-              orbLabel: "Błękitna Kula (Kula Prawdy)",
-              title: "Droga III — Odkrycie Prawdy (Pełne Zdemaskowanie)",
-              summary:
-                "Ponieważ poznałeś prawdziwe zamiary Myśliwego na początku, nie dajesz się zaskoczyć. Dajesz znak oswojonemu Wilkowi — Myśliwy ginie pod progiem chatki.\n\n" +
-                "Babcia i Czerwony Kapturek są bezpieczne, a oswojony Wilk zostaje przy Tobie!",
-              wolfSurvivesFriendly: true,
-              souvenirs: [
-                { name: "Futerko Patrika", modLabel: "+35 do prędkości ruchu", speedAdd: 35 },
-                { name: "Czerwona Wstążka", modLabel: "+30 do prędkości ruchu", speedAdd: 30 }
-              ]
-            })
+          onClick: () => {
+            closeModal();
+            openSceneCutscene({
+              sceneId: "zdemaskowanie_mysliwego",
+              badge: "KONSEKWENCJA — PRZEBICIE ZASŁONY",
+              title: "Wyrok pod Progiem",
+              caption:
+                "Na oczach Babci i Kapturka ujawniasz kłamstwo Myśliwego i zakrwawiony klucz przy jego pasie. Wystarczy jedno skinienie — oswojony Wilk zrywa się jak burza, powalając rzeźnika, zanim padnie strzał.",
+              tone: "blue",
+              onContinue: () =>
+                finishForestTale({
+                  route: "truth",
+                  endingKey: "pelna_prawda",
+                  orbColor: "blue",
+                  orbLabel: "Błękitna Kula (Pieczęć Prawdy)",
+                  title: "Droga III — Pełne Przebicie Zasłony",
+                  summary:
+                    "Dzięki swojej przenikliwości odwróciłeś scenariusz Głupca. Myśliwy ginie pod progiem, Babcia i Czerwony Kapturek są bezpieczne, a oswojony Wilk żyje i wiąże swój los z twoim na całą dalszą podróż przez Bibliotekę.\n\n" +
+                    "Babcia wręcza ci Błękitną Kulę i szepcze: «Nie wierz błaznowi, który każe ci zbierać siedem win. On nie szuka zakończenia dla nas — tylko dla ciebie».",
+                  wolfSurvivesFriendly: true,
+                  insightAdd: 2,
+                  souvenirs: [
+                    { name: "Futerko Patrika", modLabel: "+35 do prędkości ruchu", speedAdd: 35 },
+                    { name: "Czerwona Wstążka", modLabel: "+30 do prędkości ruchu", speedAdd: 30 }
+                  ],
+                  cutscene: {
+                    sceneId: "ending_kapturek_blekit_prawda",
+                    badge: "ZAKOŃCZENIE — PRAWDZIWY FINAŁ",
+                    title: "Zasłona Rozdarta",
+                    caption:
+                      "Myśliwy pada martwy, Babcia i Kapturek patrzą na ciebie z milczącą wdzięcznością, a u twego boku waruje wierny Wilk. Po raz pierwszy w Bibliotece pękło jedno z kłamstw Głupca.",
+                    tone: "blue"
+                  }
+                })
+            });
+          }
         });
       }
     }
 
     if (fs.knowsHunterPlan) {
       choices.push({
-        label: "Przekonaj Myśliwego: zabije Wilka w zamian za koszyk Kapturka (Ocalenie ludzi)",
+        label: "Dobij zimnego targu: oddaj Myśliwemu koszyk Kapturka w zamian za życie Babci i śmierć Wilka",
         onClick: () =>
           finishForestTale({
             route: "original",
+            endingKey: "uklad_za_koszyk",
             orbColor: "gold",
-            orbLabel: "Złota Kula (Kula Legendy)",
-            title: "Droga I — Oryginalne zakończenie (Układ za Koszyk)",
+            orbLabel: "Złota Kula (Pieczęć Legendy)",
+            title: "Droga I — Zimny Targ na Progu",
             summary:
-              "Wykorzystujesz wiedzę o zamiarach Myśliwego i dobijasz targu: oddajesz mu cały koszyk Kapturka w zamian za zabicie Wilka i oszczędzenie Babci.\n\n" +
-              "Babcia i Czerwony Kapturek przeżywają bez szwanku.",
-            souvenirs: [{ name: "Nabój Myśliwego", modLabel: "+35 do prędkości ruchu", speedAdd: 35 }]
+              "Szantażujesz Myśliwego wiedzą o jego kluczu i kupujesz spokój Babci całym koszykiem Kapturka. Łowca strzela w gęstwinę, zabijając Wilka, po czym odchodzi z uśmiechem, który mrozi krew.\n\n" +
+              "Wszyscy ludzie w lesie przeżyli — lecz obietnica pokoju jest cienka jak pergamin.",
+            souvenirs: [{ name: "Nabój Myśliwego", modLabel: "+35 do prędkości ruchu", speedAdd: 35 }],
+            cutscene: {
+              sceneId: "ending_kapturek_zlota_legenda",
+              badge: "ZAKOŃCZENIE — LEGENDA",
+              title: "Ocaleni za Cenę Milczenia",
+              caption:
+                "Myśliwy zabiera koszyk i znika w cieniu drzew, a Babcia z Kapturkiem zamykają za sobą ciężkie drzwi chatki.",
+              tone: "gold"
+            }
           })
       });
     }
 
     if (choices.length === 0) {
       choices.push({
-        label: "Oddaj koszyk Babci i zakończ historię",
+        label: "Złóż koszyk u stóp Babci i domknij pierwszą księgę",
         onClick: () =>
           finishForestTale({
             route: "original",
+            endingKey: "ciche_domkniecie",
             orbColor: "gold",
-            orbLabel: "Złota Kula (Kula Legendy)",
-            title: "Droga I — Oryginalne zakończenie",
-            summary: "Dostarczyłeś koszyk Babci i Czerwony Kapturek jest bezpieczny.",
-            souvenirs: [{ name: "Czerwona Wstążka", modLabel: "+30 do prędkości ruchu", speedAdd: 30 }]
+            orbLabel: "Złota Kula (Pieczęć Legendy)",
+            title: "Droga I — Ciche Domknięcie",
+            summary:
+              "Przeprowadziłeś Kapturka bokiem przez labirynt, omijając głód Wilka i ostrze Myśliwego. Babcia przyjmuje koszyk z niepokojem — wie, że niewypowiedziane grzechy lasu wrócą w kolejnym kole.",
+            souvenirs: [{ name: "Czerwona Wstążka", modLabel: "+30 do prędkości ruchu", speedAdd: 30 }],
+            cutscene: {
+              sceneId: "ending_kapturek_zlota_legenda",
+              badge: "ZAKOŃCZENIE — LEGENDA",
+              title: "Cisza Przed Burzą",
+              caption:
+                "Koszyk spoczywa bezpiecznie w chatce, lecz z ciemności za płotem wciąż słychać powolne kroki łowcy i dalekie wycie.",
+              tone: "gold"
+            }
           })
       });
     }
 
     openModal({
-      title: "Chatka Babci — Finałowa Konfrontacja",
-      rightPortrait: spritePaths.hunter,
+      title: "Chatka Babci — Ostatni Akt",
+      rightPortrait: "hunter",
       rightName: "Myśliwy",
       body:
-        "Docieracie pod Chatkę Babci. Przed drzwiami stoi już Myśliwy z uniesioną strzelbą — jego uśmiech zdradza, że przyszedł po Babcię.\n\n" +
-        "To chwila ostatecznego wyboru.",
+        "Kiedy docieracie na polanę przed chatką, drzwi uchylają się ze skrzypieniem, lecz drogę zastępuje wam Myśliwy z uniesioną dwururką. W blasku latarni jego uśmiech nie ma nic wspólnego z ratunkiem.\n\n" +
+        "„Piękna procesja. Dziewczynka, obcy z Biblioteki i stara kobieta za drzwiami. Wybierz szybko, komu dziś dopiszemy ostatnie zdanie.”",
       choices
     });
   }
@@ -4226,24 +5290,24 @@
     if (near.type === "lettuce") {
       near.target.taken = true;
       fs.lettuceCount++;
-      activeBubble = { x: player.x, y: player.y - 76, text: "Zebrałeś dziką Sałatę. Możesz nią zwabić Zająca na polanie.", speaker: "Ekwipunek" };
+      activeBubble = { x: player.x, y: player.y - 76, text: "Zrywasz wilgotne liście dzikiej sałaty. Niewinność zawsze daje się skusić czymś prostym.", speaker: "Ekwipunek" };
       updateHud();
       return;
     }
 
     if (near.type === "rabbit") {
       if (fs.hasRabbit) {
-        activeBubble = { x: near.target.x, y: near.target.y - 50, text: "Masz już jednego Zająca Patrika.", speaker: "Patrik" };
+        activeBubble = { x: near.target.x, y: near.target.y - 50, text: "W twoim płaszczu bije już jedno przerażone serce. Wystarczy jedna ofiara.", speaker: "Patrik" };
         return;
       }
       if (fs.lettuceCount <= 0) {
-        activeBubble = { x: near.target.x, y: near.target.y - 50, text: "Zając ucieka! Potrzebujesz Sałaty ze ścieżki, żeby go złapać.", speaker: "Zając Patrik" };
+        activeBubble = { x: near.target.x, y: near.target.y - 50, text: "Zając umyka w paprocie — wyczuwa na tobie popiół. Bez dzikiej sałaty nie da ci podejść.", speaker: "Zając Patrik" };
         return;
       }
       fs.lettuceCount--;
       fs.hasRabbit = true;
       near.target.caught = true;
-      activeBubble = { x: player.x, y: player.y - 76, text: "Złapałeś Zająca Patrika na sałatę! Możesz go oddać Wilkowi, by go oswoić.", speaker: "Ekwipunek" };
+      activeBubble = { x: player.x, y: player.y - 76, text: "Patrik drży w twoich dłoniach, jakby wiedział, komu możesz go oddać...", speaker: "Ekwipunek" };
       updateHud();
       return;
     }
@@ -4583,22 +5647,37 @@
       draw: () => drawGrandmaCottage(Math.round(FOREST_COTTAGE.x) - camX, Math.round(FOREST_COTTAGE.y) - camY)
     });
 
-    // Babcia przed chatką
+    // Babcia przed chatką (animowany awatar idle, odwraca się w stronę gracza)
     actors.push({
       sortY: fs.grandma.y,
-      draw: () => drawGrandmaStatic(ctx, fs.grandma.x - camX, fs.grandma.y - camY, 1)
+      draw: () =>
+        drawGrandmaWorld(
+          ctx,
+          fs.grandma.x - camX,
+          fs.grandma.y - camY,
+          player.x < fs.grandma.x - 16
+        )
     });
 
-    // Zające na 3 polanach
-    for (const r of fs.rabbits) {
+    // Zające Patrik na 3 polanach (animowane 8-kierunkowe skoki)
+    for (let rIdx = 0; rIdx < fs.rabbits.length; rIdx++) {
+      const r = fs.rabbits[rIdx];
       if (r.caught) continue;
       actors.push({
         sortY: r.y,
         draw: () => {
           const rx = Math.round(r.x) - camX;
           const ry = Math.round(r.y) - camY;
-          rect(rx - 14, ry - 4, 28, 7, "rgba(0,0,0,0.38)");
-          drawSprite(sprites.patrik, rx, ry, 38, 50, r.facing < 0);
+          const shScale = r.animFrame === 1 ? 0.74 : r.animFrame === 2 ? 0.88 : 1.0;
+          const shW = Math.round(30 * shScale);
+          const shH = Math.max(4, Math.round(7 * shScale));
+          rect(rx - Math.round(shW / 2), ry - Math.round(shH / 2) - 1, shW, shH, "rgba(0,0,0,0.38)");
+          drawAvatar(ctx, "patrik", rx, ry, 0.9, {
+            dirRow: r.dirRow,
+            frameIdx: r.animFrame,
+            subtleBob: !r.moving && r.animFrame === 0,
+            phase: rIdx * 0.3
+          });
         }
       });
     }
@@ -4609,8 +5688,13 @@
         draw: () => {
           const hx = Math.round(fs.hunter.x) - camX;
           const hy = Math.round(fs.hunter.y) - camY;
-          rect(hx - 20, hy - 5, 40, 9, "rgba(0,0,0,0.42)");
-          drawSprite(sprites.hunter, hx, hy, 54, 82, false);
+          rect(hx - 22, hy - 5, 44, 9, "rgba(0,0,0,0.42)");
+          drawAvatar(ctx, "hunter", hx, hy, 1.25, {
+            dirRow: fs.hunter.dirRow,
+            frameIdx: AVATAR_SPECS.hunter.idleFrame,
+            subtleBob: true,
+            phase: 0.15
+          });
         }
       });
     }
@@ -4622,7 +5706,12 @@
           const wx = Math.round(fs.wolf.x) - camX;
           const wy = Math.round(fs.wolf.y) - camY;
           rect(wx - 28, wy - 6, 56, 10, "rgba(0,0,0,0.42)");
-          drawSprite(sprites.wolf, wx, wy, 78, 58, false);
+          drawAvatar(ctx, "wolf", wx, wy, 1.05, {
+            dirRow: fs.wolf.dirRow,
+            frameIdx: AVATAR_SPECS.wolf.idleFrame,
+            subtleBob: true,
+            phase: 0.4
+          });
         }
       });
     }
@@ -4634,12 +5723,17 @@
           const kx = Math.round(fs.kapturek.x) - camX;
           const ky = Math.round(fs.kapturek.y) - camY;
           rect(kx - 16, ky - 5, 32, 8, "rgba(0,0,0,0.4)");
-          drawSprite(sprites.kapturek, kx, ky, 38, 76, false);
+          drawAvatar(ctx, "kapturek", kx, ky, 1.25, {
+            dirRow: fs.kapturek.dirRow,
+            frameIdx: AVATAR_SPECS.kapturek.idleFrame,
+            subtleBob: true,
+            phase: 0.55
+          });
         }
       });
     }
 
-    // Towarzyszący Wilk (podąża własnym śladem za graczem!)
+    // Towarzyszący Wilk (animowany 8-kierunkowy kłus za graczem!)
     if (fs.followers.wolf.active) {
       const wf = fs.followers.wolf;
       actors.push({
@@ -4647,37 +5741,60 @@
         draw: () => {
           const wx = Math.round(wf.x) - camX;
           const wy = Math.round(wf.y + 6) - camY;
-          rect(wx - 26, wy - 6, 52, 10, "rgba(0,0,0,0.42)");
-          drawSprite(sprites.wolf, wx, wy, 78, 58, wf.facing > 0);
+          rect(wx - 28, wy - 6, 56, 10, "rgba(0,0,0,0.42)");
+          drawAvatar(ctx, "wolf", wx, wy, 1.05, {
+            dirRow: wf.dirRow,
+            frameIdx: wf.moving ? wf.animFrame : AVATAR_SPECS.wolf.idleFrame,
+            subtleBob: !wf.moving,
+            phase: 0.25
+          });
         }
       });
     }
 
-    // Towarzyszący Czerwony Kapturek (idzie w szyku za graczem!)
+    // Towarzyszący Czerwony Kapturek (lub Pożeraczka w Wilczej Skórze!)
     if (fs.followers.kapturek.active) {
       const kf = fs.followers.kapturek;
+      const isDevourer = fs.kapturekState === "devourer";
       actors.push({
         sortY: kf.y + 6,
         draw: () => {
           const kx = Math.round(kf.x) - camX;
           const ky = Math.round(kf.y + 6) - camY;
-          rect(kx - 15, ky - 5, 30, 8, "rgba(0,0,0,0.4)");
-          drawSprite(sprites.kapturek, kx, ky, 38, 76, false);
+          if (isDevourer) {
+            drawPixelHalo(ctx, kx, ky - 24, 34, "rgba(184, 30, 52, 0.2)");
+          }
+          rect(kx - 16, ky - 5, 32, 8, "rgba(0,0,0,0.4)");
+          drawAvatar(ctx, "kapturek", kx, ky, 1.25, {
+            dirRow: kf.dirRow,
+            frameIdx: kf.moving ? kf.animFrame : AVATAR_SPECS.kapturek.idleFrame,
+            subtleBob: !kf.moving,
+            phase: 0.5
+          });
+          if (isDevourer) {
+            // Widoczne zarzucone wilcze futro i krwawy akcent na ramionach towarzyszącej Pożeraczki
+            rect(kx - 15, ky - 52, 30, 12, "#45424f");
+            rect(kx - 13, ky - 56, 26, 6, "#635f70");
+            rect(kx - 11, ky - 62, 5, 7, "#45424f");
+            rect(kx + 6, ky - 62, 5, 7, "#45424f");
+            rect(kx - 9, ky - 42, 4, 6, "#a81e34");
+            rect(kx + 6, ky - 40, 4, 5, "#8f172a");
+          }
         }
       });
     }
 
-    // Gracz
+    // Gracz (animowany chód 8-kierunkowy)
     actors.push({
       sortY: player.y + 8,
-      draw: () => drawPlayerStatic(ctx, player.x - camX, player.y + 8 - camY, 1, player.facing)
+      draw: () => drawPlayerWorld(ctx, player.x - camX, player.y + 8 - camY)
     });
 
     actors.sort((a, b) => a.sortY - b.sortY);
     for (const a of actors) a.draw();
 
     // Automatyczne dymki zachęty przy przechodzeniu obok postaci
-    if (!modalOpen) {
+    if (!modalOpen && !cutsceneOpen) {
       const inviteList = [
         fs.hunter.active ? { x: fs.hunter.x, y: fs.hunter.y - 84, text: fs.hunter.invite, name: "Myśliwy" } : null,
         fs.wolf.active ? { x: fs.wolf.x, y: fs.wolf.y - 62, text: fs.wolf.invite, name: "Wilk" } : null,
@@ -4756,7 +5873,8 @@
   function updateHud() {
     if (scene === "library") {
       let wing = "Nawa Główna";
-      if (player.x < 940) wing = "Skrzydło Zachodnie";
+      if (player.x < 540 && player.y > 760) wing = "Skrzydło Zachodnie — Zaułek Szkarłatu";
+      else if (player.x < 940) wing = "Skrzydło Zachodnie";
       else if (player.x > 1940) wing = "Skrzydło Wschodnie";
       else if (player.y > 800) wing = "Archiwum Południowe";
       hudLocationEl.textContent = `Biblioteka — ${wing}`;
@@ -4770,16 +5888,22 @@
           : "";
       hudRightEl.innerHTML =
         `<div class="hud-inv-wrap">` +
-        `<span class="hud-book-counter"><img src="${itemIcons.book}" alt="" /><span>Księgi: ${found} / 11</span></span>` +
+        `<span class="hud-book-counter"><img src="${itemIcons.book}" alt="" /><span>Księgi: ${found} / ${libBooks.length}</span></span>` +
         souvenirsHtml +
         `</div>`;
 
       const statusChips = [];
       if (globalState.permanentWolf) {
-        statusChips.push(renderHudChipHtml({ icon: spritePaths.wolf, text: "Towarzysz: Wilk", cls: "chip-good" }));
+        statusChips.push(renderHudChipHtml({ icon: AVATAR_SPECS.wolf.icon, text: "Towarzysz: Wilk", cls: "chip-good" }));
       }
       if (globalState.isCrippled) {
         statusChips.push(renderHudChipHtml({ icon: itemIcons.crippled, text: "Kulawy", cls: "chip-danger" }));
+      }
+      if (globalState.corruption > 0) {
+        statusChips.push(renderHudChipHtml({ icon: itemIcons.sinMark, text: `Skaza: ${globalState.corruption}`, cls: "chip-sin" }));
+      }
+      if (globalState.insight > 0) {
+        statusChips.push(renderHudChipHtml({ icon: itemIcons.insightEye, text: `Wgląd: ${globalState.insight}`, cls: "chip-truth" }));
       }
       if (globalState.speedBonus > 0) {
         statusChips.push(renderHudChipHtml({ icon: itemIcons.speed, text: `Ruch +${globalState.speedBonus}`, cls: "chip-truth" }));
@@ -4794,7 +5918,7 @@
       if (globalState.orbs.length > 0) {
         hudOrbsEl.classList.remove("hidden");
         hudOrbsEl.innerHTML =
-          `<span class="hud-inv-title">Kule</span>` +
+          `<span class="hud-inv-title">Kule (${globalState.orbs.length}/7)</span>` +
           globalState.orbs
             .map((o) => {
               const icon = o.color === "gold" ? itemIcons.orbGold : o.color === "crimson" ? itemIcons.orbCrimson : itemIcons.orbBlue;
@@ -4816,14 +5940,14 @@
           break;
         }
       }
-      hudLocationEl.textContent = `Czerwony Kapturek — ${zone}`;
+      hudLocationEl.textContent = `Księga I: Czerwony Kapturek — ${zone}`;
 
       const invSlots = [];
       if (forestState.lettuceCount > 0) {
         invSlots.push(renderHudSlotHtml({ icon: itemIcons.lettuce, label: "Dzika Sałata", count: forestState.lettuceCount }));
       }
       if (forestState.hasRabbit) {
-        invSlots.push(renderHudSlotHtml({ icon: spritePaths.patrik, label: "Zając Patrik" }));
+        invSlots.push(renderHudSlotHtml({ icon: AVATAR_SPECS.patrik.icon, label: "Zając Patrik" }));
       }
       if (forestState.hasRifle) {
         invSlots.push(renderHudSlotHtml({ icon: itemIcons.rifle, label: "Strzelba Myśliwego" }));
@@ -4840,13 +5964,22 @@
 
       const statusChips = [];
       if (forestState.wolfState === "friendly") {
-        statusChips.push(renderHudChipHtml({ icon: spritePaths.wolf, text: "Wilk: Oswojony", cls: "chip-good" }));
+        statusChips.push(renderHudChipHtml({ icon: AVATAR_SPECS.wolf.icon, text: "Wilk: Oswojony", cls: "chip-good" }));
       }
       if (forestState.wolfState === "threatened") {
-        statusChips.push(renderHudChipHtml({ icon: spritePaths.wolf, text: "Wilk: Zastraszony", cls: "chip-danger" }));
+        statusChips.push(renderHudChipHtml({ icon: AVATAR_SPECS.wolf.icon, text: "Wilk: Zastraszony", cls: "chip-danger" }));
+      }
+      if (forestState.kapturekState === "devourer") {
+        statusChips.push(renderHudChipHtml({ icon: itemIcons.wolfPelt, text: "Kapturek: Pożeraczka", cls: "chip-sin" }));
       }
       if (forestState.knowsHunterPlan) {
         statusChips.push(renderHudChipHtml({ icon: itemIcons.hunterPlan, text: "Znasz plan Myśliwego", cls: "chip-truth" }));
+      }
+      if (globalState.insight > 0) {
+        statusChips.push(renderHudChipHtml({ icon: itemIcons.insightEye, text: `Wgląd: ${globalState.insight}`, cls: "chip-truth" }));
+      }
+      if (globalState.corruption > 0) {
+        statusChips.push(renderHudChipHtml({ icon: itemIcons.sinMark, text: `Skaza: ${globalState.corruption}`, cls: "chip-sin" }));
       }
       if (globalState.isCrippled) {
         statusChips.push(renderHudChipHtml({ icon: itemIcons.crippled, text: "Kulawy", cls: "chip-danger" }));
@@ -4862,7 +5995,8 @@
   }
 
   function update(dt) {
-    if (scene === "prologue" || modalOpen) return;
+    animTime += dt;
+    if (scene === "prologue" || modalOpen || cutsceneOpen) return;
 
     let vx = 0;
     let vy = 0;
@@ -4877,51 +6011,110 @@
       vy /= len;
       if (vx < 0) player.facing = -1;
       if (vx > 0) player.facing = 1;
+      player.dirRow = vectorToDirRow(vx, vy, player.dirRow);
+
       const spd = getPlayerSpeed();
+      const prevX = player.x;
+      const prevY = player.y;
       if (scene === "library") {
         moveInLibrary(vx * spd * dt, vy * spd * dt);
       } else if (scene === "forest") {
         moveInForest(vx * spd * dt, vy * spd * dt);
       }
+
+      const movedDist = Math.hypot(player.x - prevX, player.y - prevY);
+      if (movedDist > 0.2) {
+        const pSpec = AVATAR_SPECS.player;
+        const speedRatio = Math.max(0.7, Math.min(1.45, spd / player.baseSpeed));
+        if (!player.moving) {
+          player.moving = true;
+          player.animElapsed = 0;
+          player.animFrame = 0;
+        } else {
+          player.animElapsed += dt * pSpec.fps * speedRatio;
+          while (player.animElapsed >= 1) {
+            player.animElapsed -= 1;
+            player.animFrame = (player.animFrame + 1) % pSpec.frames;
+          }
+        }
+      } else {
+        player.moving = false;
+        player.animElapsed = 0;
+        player.animFrame = AVATAR_SPECS.player.idleFrame;
+      }
+
       recordPlayerTrail();
 
       if (activeBubble && Math.hypot(player.x - activeBubble.x, player.y - activeBubble.y) > 210) {
         activeBubble = null;
       }
       updateHud();
+    } else {
+      player.moving = false;
+      player.animElapsed = 0;
+      player.animFrame = AVATAR_SPECS.player.idleFrame;
     }
 
     // Płynna kamera z lekkim opóźnieniem oraz ruch towarzyszy po śladzie bohatera
     if (scene === "library") {
       updateCamera(dt, LIB_W, LIB_H);
       if (globalState.permanentWolf && libWolfFollower.active) {
-        updateFollower(libWolfFollower, 76, dt);
+        updateFollower(libWolfFollower, 76, dt, [], null, "wolf");
       }
     } else if (scene === "forest" && forestState) {
       updateCamera(dt, FOREST_W, FOREST_H);
       const activeFollowers = [];
-      if (forestState.followers.wolf.active) activeFollowers.push(forestState.followers.wolf);
-      if (forestState.followers.kapturek.active) activeFollowers.push(forestState.followers.kapturek);
+      if (forestState.followers.wolf.active) {
+        activeFollowers.push({ follower: forestState.followers.wolf, key: "wolf" });
+      }
+      if (forestState.followers.kapturek.active) {
+        activeFollowers.push({ follower: forestState.followers.kapturek, key: "kapturek" });
+      }
+      const followerObjs = activeFollowers.map((item) => item.follower);
       for (let i = 0; i < activeFollowers.length; i++) {
         const slotDist = 74 + i * 66;
-        updateFollower(activeFollowers[i], slotDist, dt, activeFollowers, typeof resolveForestCircle === "function" ? resolveForestCircle : null);
+        updateFollower(
+          activeFollowers[i].follower,
+          slotDist,
+          dt,
+          followerObjs,
+          typeof resolveForestCircle === "function" ? resolveForestCircle : null,
+          activeFollowers[i].key
+        );
+      }
+
+      // Stojący NPC w lesie zwracają się w 8 kierunkach w stronę zbliżającego się gracza
+      for (const npc of [forestState.hunter, forestState.wolf, forestState.kapturek]) {
+        if (!npc.active) continue;
+        const ndx = player.x - npc.x;
+        const ndy = player.y - npc.y;
+        if (Math.hypot(ndx, ndy) < 320) {
+          npc.dirRow = vectorToDirRow(ndx, ndy, npc.dirRow);
+        }
       }
     }
 
-    // Uciekające Zające na 3 organicznych polanach
+    // Uciekające Zające Patrik na 3 organicznych polanach (z sałatą spowalniają i pozwalają podejść)
     if (scene === "forest" && forestState) {
-      const fleeSpeed = forestState.lettuceCount > 0 ? 108 : 148;
+      const hasBait = forestState.lettuceCount > 0;
+      const fleeSpeed = hasBait ? 64 : 156;
+      const fleeRadius = hasBait ? 145 : 240;
+      const hopFps = hasBait ? 5.2 : 8.2;
       for (const r of forestState.rabbits) {
         if (r.caught) continue;
         const dx = r.x - player.x;
         const dy = r.y - player.y;
         const dist = Math.hypot(dx, dy);
-        if (dist > 1 && dist < 240) {
-          const mx = (dx / dist) * fleeSpeed * dt;
-          const my = (dy / dist) * fleeSpeed * dt;
+        let moved = false;
+
+        if (dist > (hasBait ? 52 : 1) && dist < fleeRadius) {
+          const prevX = r.x;
+          const prevY = r.y;
+          const hopFactor = r.animFrame === 1 ? 1.35 : r.animFrame === 2 ? 1.15 : 0.72;
+          const mx = (dx / dist) * fleeSpeed * hopFactor * dt;
+          const my = (dy / dist) * fleeSpeed * hopFactor * dt;
           r.x += mx;
           r.y += my;
-          if (Math.abs(mx) > 0.2) r.facing = mx >= 0 ? 1 : -1;
 
           // Utrzymaj Zająca w organicznym obrysie jego polany
           const ex = (r.x - r.cx) / r.rx;
@@ -4932,6 +6125,40 @@
             r.y = r.cy + (ey / ed) * r.ry;
           }
           resolveForestCircle(r, 13);
+
+          const adx = r.x - prevX;
+          const ady = r.y - prevY;
+          if (Math.hypot(adx, ady) > 0.25) {
+            moved = true;
+            if (Math.abs(adx) > 0.2) r.facing = adx >= 0 ? 1 : -1;
+            r.dirRow = vectorToDirRow(adx, ady, r.dirRow);
+          }
+        }
+
+        if (moved) {
+          if (!r.moving) {
+            r.moving = true;
+            r.animElapsed = 0;
+            r.animFrame = 1; // natychmiastowe wybicie w skok
+          } else {
+            r.animElapsed += dt * hopFps;
+            while (r.animElapsed >= 1) {
+              r.animElapsed -= 1;
+              r.animFrame = (r.animFrame + 1) % AVATAR_SPECS.patrik.frames;
+            }
+          }
+        } else {
+          r.moving = false;
+          // Dokończ ewentualny skok, aby Zając nigdy nie zastygał w powietrzu
+          if (r.animFrame !== 0) {
+            r.animElapsed += dt * 8;
+            while (r.animElapsed >= 1 && r.animFrame !== 0) {
+              r.animElapsed -= 1;
+              r.animFrame = (r.animFrame + 1) % AVATAR_SPECS.patrik.frames;
+            }
+          } else {
+            r.animElapsed = 0;
+          }
         }
       }
     }
@@ -4942,6 +6169,9 @@
     if (scene === "prologue") renderPrologue();
     else if (scene === "library") renderLibrary();
     else if (scene === "forest") renderForest();
+    if (modalOpen && modalPortraitKey) {
+      renderModalPortraits();
+    }
   }
 
   let lastTs = performance.now();

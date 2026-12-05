@@ -1,0 +1,18 @@
+{
+  "character": "czerwony_kapturek",
+  "frameWidth": 40,
+  "frameHeight": 62,
+  "framesPerDirection": 4,
+  "fps": 7,
+  "directionsOrder": [
+    "down",
+    "up",
+    "right",
+    "left",
+    "down_right",
+    "down_left",
+    "up_right",
+    "up_left"
+  ],
+  "spritesheet": "spritesheet_walk_8dir.png"
+}

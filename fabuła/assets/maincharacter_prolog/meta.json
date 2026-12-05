@@ -1,0 +1,15 @@
+{
+  "character": "maincharacter_prolog",
+  "animation": "idle_bob",
+  "frameWidth": 44,
+  "frameHeight": 72,
+  "frames": 4,
+  "fps": 4,
+  "files": [
+    "idle_01.png",
+    "idle_02.png",
+    "idle_03.png",
+    "idle_04.png"
+  ],
+  "spritesheet": "spritesheet_idle.png"
+}

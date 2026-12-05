@@ -20,7 +20,7 @@
         <div class="hud-box hidden" id="hud-status"></div>
       </div>
       <div class="hud-group hud-right-group">
-        <div class="hud-box" id="hud-right">Księgi: 0 / 11</div>
+        <div class="hud-box" id="hud-right">Księgi: 0 / 7</div>
         <div class="hud-box hidden" id="hud-orbs"></div>
       </div>
     </div>
@@ -60,7 +60,7 @@
           <div class="portrait-slot portrait-left-slot" id="portrait-left-slot">
             <div class="portrait-aura" aria-hidden="true"></div>
             <div class="portrait-figure">
-              <canvas id="portrait-left" width="160" height="190"></canvas>
+              <canvas id="portrait-left" width="196" height="146"></canvas>
             </div>
             <div class="portrait-shadow" aria-hidden="true"></div>
             <div class="portrait-label" id="portrait-left-name">Ty</div>
@@ -68,8 +68,7 @@
           <div class="portrait-slot portrait-right-slot active-speaker" id="portrait-right-slot">
             <div class="portrait-aura" aria-hidden="true"></div>
             <div class="portrait-figure">
-              <img id="portrait-right-img" alt="" class="hidden" />
-              <canvas id="portrait-right-canvas" width="160" height="190" class="hidden"></canvas>
+              <canvas id="portrait-right-canvas" width="196" height="146"></canvas>
             </div>
             <div class="portrait-shadow" aria-hidden="true"></div>
             <div class="portrait-label" id="portrait-right-name"></div>
@@ -95,6 +94,28 @@
         <div class="modal-footer" id="modal-footer">
           <span><kbd>1</kbd>–<kbd>9</kbd> / <kbd>↑</kbd><kbd>↓</kbd> + <kbd>Enter</kbd>: wybór</span>
           <span id="modal-esc-hint"><kbd>Esc</kbd>: zamknij</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pełnoekranowa scena konsekwencji / zakończenia (CG) -->
+    <div id="scene-cutscene" class="hidden" data-tone="crimson">
+      <div class="cutscene-stage">
+        <canvas id="cutscene-canvas" width="640" height="360"></canvas>
+        <img id="cutscene-img" class="hidden" alt="" />
+        <div class="cutscene-vignette" aria-hidden="true"></div>
+        <div class="cutscene-top-bar">
+          <span class="cutscene-badge" id="cutscene-badge">KONSEKWENCJA</span>
+          <span class="cutscene-title" id="cutscene-title"></span>
+        </div>
+        <div class="cutscene-caption-box">
+          <div class="cutscene-caption-text" id="cutscene-caption"></div>
+          <div class="cutscene-continue-row">
+            <span class="cutscene-asset-hint" id="cutscene-asset-hint"></span>
+            <button type="button" class="cutscene-continue-btn" id="cutscene-continue-btn">
+              Dalej <kbd>Spacja</kbd> / <kbd>Enter</kbd> ▸
+            </button>
+          </div>
         </div>
       </div>
     </div>
