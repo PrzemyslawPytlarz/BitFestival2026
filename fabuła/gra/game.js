@@ -2341,45 +2341,57 @@
     return Math.hypot(px - (x1 + vx * t), py - (y1 + vy * t));
   }
 
-  // Próbkowanie krzywych ścieżek na gęste polilinie
+  // Próbkowanie krzywych ścieżek na gęste polilinie z szybkim AABB (przyspiesza obliczenia pola odległości ~10x)
   const forestTrails = [];
   const forestTrailSegments = [];
   for (const [fromKey, ctrl, toKey, hw] of FOREST_TRAIL_DEFS) {
     const p0 = FOREST_NODES[fromKey];
     const p2 = FOREST_NODES[toKey];
     const p1 = { x: ctrl[0], y: ctrl[1] };
-    const steps = 18;
+    const steps = 16;
     const pts = [];
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
       const it = 1 - t;
       const x = it * it * p0.x + 2 * it * t * p1.x + t * t * p2.x;
       const y = it * it * p0.y + 2 * it * t * p1.y + t * t * p2.y;
       pts.push({ x, y });
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
     }
-    forestTrails.push({ pts, hw });
+    const segs = [];
     for (let i = 0; i < pts.length - 1; i++) {
-      forestTrailSegments.push({
-        x1: pts[i].x,
-        y1: pts[i].y,
-        x2: pts[i + 1].x,
-        y2: pts[i + 1].y,
-        hw
-      });
+      const seg = { x1: pts[i].x, y1: pts[i].y, x2: pts[i + 1].x, y2: pts[i + 1].y, hw };
+      segs.push(seg);
+      forestTrailSegments.push(seg);
     }
+    forestTrails.push({ pts, segs, hw, minX, minY, maxX, maxY });
   }
 
   // Odległość ze znakiem do przestrzeni przechodniej (< 0 = ścieżka/polana, > 0 = gęsty las)
   function forestSignedDist(x, y) {
     let minD = Infinity;
-    for (const g of FOREST_GLADES) {
+    for (let i = 0; i < FOREST_GLADES.length; i++) {
+      const g = FOREST_GLADES[i];
       const nd = Math.hypot((x - g.x) / g.rx, (y - g.y) / g.ry) - 1;
       const d = nd * Math.min(g.rx, g.ry);
       if (d < minD) minD = d;
     }
-    for (const s of forestTrailSegments) {
-      const d = distToSegment(x, y, s.x1, s.y1, s.x2, s.y2) - s.hw;
-      if (d < minD) minD = d;
+    for (let i = 0; i < forestTrails.length; i++) {
+      const tr = forestTrails[i];
+      // Szybkie odrzucenie całej krzywej, jeśli jej AABB jest dalej niż obecne minD
+      const dxBox = x < tr.minX ? tr.minX - x : x > tr.maxX ? x - tr.maxX : 0;
+      const dyBox = y < tr.minY ? tr.minY - y : y > tr.maxY ? y - tr.maxY : 0;
+      if (dxBox * dxBox + dyBox * dyBox >= (minD + tr.hw) * (minD + tr.hw) && minD + tr.hw > 0) continue;
+      const segs = tr.segs;
+      for (let j = 0; j < segs.length; j++) {
+        const s = segs[j];
+        const d = distToSegment(x, y, s.x1, s.y1, s.x2, s.y2) - s.hw;
+        if (d < minD) minD = d;
+      }
     }
     const wobble =
       forestNoise2D(x * 0.0075, y * 0.0075) * 24 +
@@ -2387,240 +2399,290 @@
     return minD + wobble;
   }
 
-  // Pre-renderowane, wysokoszczegółowe sprite'y pixel-art drzew, krzewów, pniaków, głazów i sałaty
+  // Pre-renderowane, ręcznie pikselowane sprite'y drzew i krzewów (klasyczny 16-bit pixel-art, zero matematycznych blobów!)
   function buildForestSprites() {
-    const OUT = "#09110d";
+    const OUT = "#09100c";
 
-    // Pomocnik rysujący nieregularną kępę liści z ditherowaniem na siatce pikseli
-    function paintLeafBlob(api, cx, cy, rx, ry, col, seed = 1) {
-      const x0 = Math.floor(cx - rx - 1);
-      const x1 = Math.ceil(cx + rx + 1);
-      const y0 = Math.floor(cy - ry - 1);
-      const y1 = Math.ceil(cy + ry + 1);
-      for (let py = y0; py <= y1; py++) {
-        for (let px = x0; px <= x1; px++) {
-          const nx = (px - cx) / rx;
-          const ny = (py - cy) / ry;
-          const jitter = ((Math.imul(px * 17 + seed * 31, py * 29 + seed * 13) >>> 16) % 100) / 100;
-          if (nx * nx + ny * ny <= 0.88 + jitter * 0.28) {
-            api.setPx(px, py, col);
-          }
-        }
-      }
-    }
-
-    const pinePalettes = [
-      { deep: "#0c1a13", dark: "#12261c", mid: "#1c3b2b", hi: "#28543d", tip: "#387051", bark: "#2b1c15", barkMid: "#3e291f", barkHi: "#54392b", moss: "#2f5737" },
-      { deep: "#0c181c", dark: "#122429", mid: "#1c383d", hi: "#294f54", tip: "#3a6b70", bark: "#281b17", barkMid: "#3b2821", barkHi: "#4f372d", moss: "#2b5245" },
-      { deep: "#111c10", dark: "#1a2b18", mid: "#284223", hi: "#385c30", tip: "#4c7840", bark: "#2e1e15", barkMid: "#422c1f", barkHi: "#593d2b", moss: "#3c6334" }
-    ];
-
-    const pines = pinePalettes.map((pal, variant) => ({
-      anchorX: 58,
-      anchorY: 152,
-      canvas: buildPixelGridSprite(58, 82, (api) => {
-        const { setPx, fillR, ditherR } = api;
-        const shift = variant === 1 ? -1 : variant === 2 ? 1 : 0;
-
-        // Teksturowany pień ze żłobieniami kory i korzeniami + mchem u podstawy
-        fillR(25, 52, 8, 23, pal.bark);
-        fillR(27, 52, 4, 22, pal.barkMid);
-        fillR(28, 55, 2, 18, pal.barkHi);
-        setPx(26, 60, pal.deep); setPx(30, 64, pal.deep); setPx(27, 68, pal.deep);
-        // Rozłożyste korzenie
-        fillR(21, 71, 6, 4, pal.bark); fillR(23, 72, 3, 2, pal.barkMid);
-        fillR(31, 71, 6, 4, pal.bark); fillR(32, 72, 3, 2, pal.barkMid);
-        fillR(20, 74, 3, 2, pal.bark); fillR(35, 74, 3, 2, pal.bark);
-        setPx(24, 73, pal.moss); setPx(25, 72, pal.moss); setPx(32, 73, pal.moss);
-
-        // 5 asymetrycznych, postrzępionych pięter iglastych gałęzi z cieniami i igłami
-        const tiers = [
-          { y: 50, halfW: 22, h: 13 },
-          { y: 39, halfW: 19, h: 12 },
-          { y: 28, halfW: 15, h: 12 },
-          { y: 18, halfW: 11, h: 11 },
-          { y: 8,  halfW: 7,  h: 11 }
-        ];
-        tiers.forEach((tier, ti) => {
-          const cx = 29 + (ti % 2 === 0 ? shift : -shift);
-          for (let dy = 0; dy < tier.h; dy++) {
-            const frac = dy / Math.max(1, tier.h - 1);
-            const wRow = Math.max(2, Math.round(tier.halfW * (0.35 + frac * 0.65)));
-            for (let dx = -wRow; dx <= wRow; dx++) {
-              // Postrzępiona dolna krawędź gałązek
-              const jag = ((Math.abs(dx * 5 + ti * 7 + variant * 3)) % 3 === 0) ? 1 : 0;
-              if (dy === tier.h - 1 && jag === 0 && Math.abs(dx) > 2) continue;
-              const px = cx + dx;
-              const py = tier.y + dy;
-              let col = pal.mid;
-              if (dy >= tier.h - 3 || dx > wRow - 3) col = pal.dark;
-              if (dy >= tier.h - 2 && Math.abs(dx) < wRow - 2 && (px + py) % 2 === 0) col = pal.deep;
-              if (dy <= Math.floor(tier.h * 0.48) && dx < Math.floor(wRow * 0.55) && dx > -wRow + 2) col = pal.hi;
-              if (dy <= Math.floor(tier.h * 0.28) && dx < Math.floor(wRow * 0.25) && dx > -Math.floor(wRow * 0.55) && (px + py) % 2 === 0) col = pal.tip;
-              setPx(px, py, col);
+    // Renderuje ręcznie narysowany szablon ASCII na ostry sprite pixel-art z automatycznym obrysem
+    function renderAsciiSprite(rows, paletteMap, scale = 3, outline = OUT) {
+      const h = rows.length;
+      const w = rows[0].length;
+      return buildPixelGridSprite(
+        w + 2,
+        h + 2,
+        ({ setPx }) => {
+          for (let y = 0; y < h; y++) {
+            const line = rows[y];
+            for (let x = 0; x < line.length; x++) {
+              const ch = line[x];
+              if (ch === "." || ch === " ") continue;
+              const col = paletteMap[ch];
+              if (col) setPx(x + 1, y + 1, col);
             }
           }
-          // Zwisające kiście igieł na końcach gałęzi
-          setPx(cx - tier.halfW + 1, tier.y + tier.h, pal.dark);
-          setPx(cx + tier.halfW - 1, tier.y + tier.h, pal.deep);
-          if (tier.halfW > 12) {
-            setPx(cx - Math.floor(tier.halfW * 0.45), tier.y + tier.h, pal.dark);
-            setPx(cx + Math.floor(tier.halfW * 0.45), tier.y + tier.h, pal.dark);
-          }
-        });
-        // Smukły czubek
-        fillR(28, 3, 2, 6, pal.mid);
-        setPx(28, 4, pal.hi); setPx(28, 2, pal.tip);
-        ditherR(25, 58, 8, 2, pal.deep, pal.dark);
-      }, OUT, 2)
-    }));
+        },
+        outline,
+        scale
+      );
+    }
+
+    // --- SZABLON 1: KLASYCZNY BAŚNIOWY ŚWIERK (34x48 @ 3x = 102x144 px) ---
+    const PINE_ART = [
+      "................3.................",
+      "...............32.................",
+      "...............321................",
+      "..............3321................",
+      "..............43211...............",
+      ".............332210...............",
+      "............34322100..............",
+      "............3322110...............",
+      "...........33221100...............",
+      "..........4332211001..............",
+      ".........333221100110.............",
+      ".........322211000100.............",
+      "..........2211000000..............",
+      ".........3322111000...............",
+      "........433222111001..............",
+      ".......34332221100110.............",
+      "......3332221110011100............",
+      "......2222111000011000............",
+      ".......21110000000000.............",
+      ".......332221110000...............",
+      "......43332221110011..............",
+      ".....3433222111001110.............",
+      "....333222211100011100............",
+      "....2222211100000110000...........",
+      ".....22111000000000000............",
+      ".....333222111000000..............",
+      "....43332222111001110.............",
+      "...3433222211100111100............",
+      "..333322211110001111000...........",
+      "..2222211110000011100000..........",
+      "...22111100000000000000...........",
+      "...333222211100000000.............",
+      "..43332222111100111100............",
+      ".3433222211110011111000...........",
+      "333322221111000011110000..........",
+      "2222221111000000111000000.........",
+      ".22111110000000000000000..........",
+      "..110000000000000000000...........",
+      "....00000000aaaa000000............",
+      ".............dcba.................",
+      ".............dcba.................",
+      ".............dcba.................",
+      "............ddcbaa................",
+      "............ddcbaa................",
+      "............ddcbaa................",
+      "...........mddcbaam...............",
+      "..........mmddcbaamm..............",
+      ".........cbbbaaaaabbc............."
+    ];
+
+    // --- SZABLON 2: STARY BAŚNIOWY DĄB (38x46 @ 3x = 114x138 px) ---
+    const OAK_ART = [
+      "..............333333..................",
+      "...........33444333222................",
+      ".........33444433332221...............",
+      "........3444333322222111..............",
+      ".......33433322222211110..............",
+      "......3333222222211111000.............",
+      ".....33322222211111100000.............",
+      "....3322222211111000222110............",
+      "...343322221111000333222110...........",
+      "..34433322211100334332221110..........",
+      "..343332221110033333222211100.........",
+      ".33332222111002332222211111000........",
+      ".33222221110002222221111110000........",
+      ".22222111100002222111110000000........",
+      "..22111100000011111100000221100.......",
+      ".3332211000332211100000333221100......",
+      "344332210034332211000033322211100.....",
+      "343332210343322211100233222211100.....",
+      "333222110333222211100222222111100.....",
+      "232221110232222111100222211111000.....",
+      "222211100222211111000122111110000.....",
+      ".22111000122111100000111111000000.....",
+      "..111000001111000000001110000000......",
+      "...0000000000000000000000000000.......",
+      "....00000000000000000000000000........",
+      "......0000000000000000000000..........",
+      ".........000000aaaa000000.............",
+      "............aacccbaaa.................",
+      ".............dccbbaa..................",
+      "..............dccbaa..................",
+      "..............dccbaa..................",
+      "..............dccbaa..................",
+      "..............dcabaa..................",
+      "..............dckbaa..................",
+      "..............dckbaa..................",
+      "..............dccbaa..................",
+      ".............ddccbaa..................",
+      ".............ddccbaaa.................",
+      ".............ddccbaaa.................",
+      "............dddccbaaaa................",
+      "...........mdddccbaaaam...............",
+      "..........mmddccbaaaamm...............",
+      ".........ccddccbaaaaabb...............",
+      "........ccbbaaaaaaaabbbc..............",
+      ".........aa..aaaaaa..aa..............."
+    ];
+
+    // --- SZABLON 3: SMUKŁA BRZOZA / DRZEWO JESIENNE (30x46 @ 3x = 90x138 px) ---
+    const BIRCH_ART = [
+      "...........3333...............",
+      "........334443322.............",
+      ".......34443332221............",
+      "......3343332222110...........",
+      ".....333322222111100..........",
+      "....3332222211111000..........",
+      "....3222221111000000..........",
+      "...343322111000332210.........",
+      "..34433221100033322110........",
+      "..333322211002332221100.......",
+      ".33322221100022222111000......",
+      ".23222211100022221111000......",
+      ".22221111000012211110000......",
+      "..2211100000011111000000......",
+      ".332211003322111000032210.....",
+      "34332210343322110003322110....",
+      "333222103332221100022221100...",
+      "232221102322211100022211100...",
+      "222211002222111000012111000...",
+      ".22110001221110000011110000...",
+      "..110000011100000000110000....",
+      "....00000000000000000000......",
+      ".......00000000000000.........",
+      "...........00cc00.............",
+      "............dcca..............",
+      "............dcca..............",
+      "............dkca..............",
+      "............dcca..............",
+      "............dcka..............",
+      "............dcca..............",
+      "............dcca..............",
+      "............dkca..............",
+      "............dcca..............",
+      "............dcka..............",
+      "............dcca..............",
+      "............dcca..............",
+      "............dkca..............",
+      "............dcca..............",
+      "...........ddcca..............",
+      "...........ddcka..............",
+      "...........ddccaa.............",
+      "..........dddccaa.............",
+      ".........cddccbaac............",
+      "........ccbbbaaaabc..........."
+    ];
+
+    // --- SZABLON 4: BUJNY LEŚNY KRZEW Z NATURALNYMI KIŚCIAMI OWOCÓW (24x16 @ 3x = 72x48 px) ---
+    const BUSH_ART = [
+      "........333333..........",
+      "......3344433222........",
+      ".....344433322211.......",
+      "....33332222211110......",
+      "..333222221111100032....",
+      ".343322211100000333210..",
+      "34332221110222233222110.",
+      "33322Rr1100222222Rr21100",
+      "23222rb1002222111rb11000",
+      "222211100022Rr1111110000",
+      "222111000011rb1111000000",
+      ".2111000001111100000000.",
+      "..11000000000000000000..",
+      "....0000000000000000....",
+      ".......000aaaa000......."
+    ];
+
+    // --- SZABLON 5: NATURALNY OMSZAŁY PNIAK ZE SŁOJAMI I KORZENIAMI (20x16 @ 3x = 60x48 px) ---
+    const STUMP_ART = [
+      ".....33333333.......",
+      "...33444444433......",
+      "..3443322233443.....",
+      "..3332233223332.....",
+      "..b3333333333ba.....",
+      "...dccbbbbbbba......",
+      "...dccbbabbbba......",
+      "...dccbbabbbam......",
+      "...dccbbabbamm......",
+      "..ddccbbabbammm.....",
+      "..mddcbbabbammm.....",
+      ".mmddcbbabbaagk.....",
+      "ccddccbbabbaagkk....",
+      "bbccbbabbaaabbss....",
+      ".aa..baaaab..as....."
+    ];
+
+    const pinePalettes = [
+      { "0": "#0c1c14", "1": "#142e20", "2": "#204731", "3": "#2f6344", "4": "#46855b", a: "#1c120d", b: "#2e1e15", c: "#452e20", d: "#5e402d", m: "#2f5938" },
+      { "0": "#0b191f", "1": "#132933", "2": "#1d3f4a", "3": "#2b5966", "4": "#417a85", a: "#1b120f", b: "#2c1d18", c: "#402b23", d: "#573b30", m: "#2a5448" },
+      { "0": "#101c0f", "1": "#1b3018", "2": "#2a4a24", "3": "#3d6932", "4": "#578c44", a: "#1e130d", b: "#332116", c: "#4a3020", d: "#63422c", m: "#3c6934" }
+    ];
 
     const oakPalettes = [
-      { deep: "#0e1c13", dark: "#162b1d", mid: "#22422b", hi: "#315e3c", tip: "#447a4f", bark: "#2c1c15", barkMid: "#422b20", barkHi: "#593b2c", moss: "#345e38" },
-      { deep: "#151d10", dark: "#202e17", mid: "#314722", hi: "#466330", tip: "#5e8040", bark: "#301f17", barkMid: "#472f22", barkHi: "#5e402e", moss: "#426932" },
-      { deep: "#0e1a1a", dark: "#172b2a", mid: "#234240", hi: "#325c59", tip: "#467a75", bark: "#291c18", barkMid: "#3d2a23", barkHi: "#523a31", moss: "#2f5e53" }
+      { "0": "#0e1d13", "1": "#17301f", "2": "#244a2e", "3": "#366940", "4": "#528c58", a: "#1e130e", b: "#332017", c: "#4a3022", d: "#664430", m: "#35633a", k: "#0d0706" },
+      { "0": "#151f0f", "1": "#223316", "2": "#344f22", "3": "#4c7030", "4": "#6c9643", a: "#21150f", b: "#382418", c: "#523524", d: "#6e4932", m: "#446e34", k: "#0d0706" },
+      { "0": "#0e1d1d", "1": "#17302e", "2": "#234a46", "3": "#346962", "4": "#4c8c82", a: "#1d1311", b: "#30201c", c: "#473028", d: "#614237", m: "#2f6154", k: "#0d0706" }
     ];
-
-    const oaks = oakPalettes.map((pal, variant) => ({
-      anchorX: 68,
-      anchorY: 148,
-      canvas: buildPixelGridSprite(68, 80, (api) => {
-        const { setPx, fillR } = api;
-        const off = variant === 1 ? 2 : variant === 2 ? -2 : 0;
-
-        // Gruby, sękaty pień z dziuplą, fakturą kory i rozłożystymi korzeniami
-        fillR(28, 44, 12, 27, pal.bark);
-        fillR(30, 44, 6, 26, pal.barkMid);
-        fillR(31, 46, 3, 23, pal.barkHi);
-        // Rozwidlone konary wchodzące w koronę
-        fillR(23, 41, 7, 5, pal.bark); fillR(38, 42, 7, 5, pal.bark);
-        // Żłobienia kory i ciemna dziupla
-        fillR(33, 55, 3, 4, "#120a09"); setPx(34, 56, "#1f1210");
-        fillR(29, 50, 1, 9, "#1c110d"); fillR(37, 49, 1, 11, "#1c110d");
-        // Sękate korzenie z mchem
-        fillR(21, 68, 9, 5, pal.bark); fillR(23, 69, 5, 2, pal.barkMid);
-        fillR(38, 68, 9, 5, pal.bark); fillR(40, 69, 5, 2, pal.barkMid);
-        fillR(18, 71, 5, 3, pal.bark); fillR(45, 71, 5, 3, pal.bark);
-        fillR(27, 70, 5, 3, pal.moss); fillR(38, 67, 4, 2, pal.moss);
-
-        // Wielokępowata, organiczna korona liściasta (bez prostokątnych krawędzi!)
-        const seed = variant * 17 + 5;
-        paintLeafBlob(api, 34, 34, 25, 16, pal.deep, seed);
-        paintLeafBlob(api, 19, 32, 14, 12, pal.dark, seed + 1);
-        paintLeafBlob(api, 49, 33, 14, 12, pal.dark, seed + 2);
-        paintLeafBlob(api, 34 + off, 21, 20, 14, pal.dark, seed + 3);
-        paintLeafBlob(api, 23, 25, 14, 11, pal.mid, seed + 4);
-        paintLeafBlob(api, 45, 26, 13, 11, pal.mid, seed + 5);
-        paintLeafBlob(api, 34 + off, 18, 16, 11, pal.mid, seed + 6);
-        // Oświetlone górne pęki liści
-        paintLeafBlob(api, 21, 21, 9, 6, pal.hi, seed + 7);
-        paintLeafBlob(api, 33 + off, 13, 11, 6, pal.hi, seed + 8);
-        paintLeafBlob(api, 44, 21, 8, 6, pal.hi, seed + 9);
-        // Refleksy i drobne pojedyncze listki na wierzchu
-        paintLeafBlob(api, 30 + off, 11, 6, 3, pal.tip, seed + 10);
-        paintLeafBlob(api, 19, 19, 5, 3, pal.tip, seed + 11);
-        paintLeafBlob(api, 43, 19, 4, 3, pal.tip, seed + 12);
-        // Głębokie kieszenie cienia w koronie dla plastyki 3D
-        paintLeafBlob(api, 28, 36, 5, 3, pal.deep, seed + 13);
-        paintLeafBlob(api, 41, 35, 5, 3, pal.deep, seed + 14);
-      }, OUT, 2)
-    }));
 
     const birchPalettes = [
-      { deep: "#1b2414", dark: "#2a381e", mid: "#3f542c", hi: "#59733c", tip: "#789652", bark: "#7a746c", barkHi: "#b3aca2", barkLight: "#d4cec4", mark: "#2b2624" },
-      { deep: "#291e14", dark: "#402d1b", mid: "#5e4326", hi: "#825d32", tip: "#a87b44", bark: "#736d66", barkHi: "#a8a299", barkLight: "#ccc6bc", mark: "#292523" },
-      { deep: "#1c2620", dark: "#2b3d32", mid: "#405c4a", hi: "#597d65", tip: "#76a184", bark: "#7d776f", barkHi: "#b8b1a7", barkLight: "#d9d2c7", mark: "#2e2a28" }
+      { "0": "#182412", "1": "#263b1b", "2": "#3b5929", "3": "#567d3a", "4": "#7aa652", a: "#59544e", b: "#857f77", c: "#b8b2a8", d: "#e3ddd3", k: "#24201e" },
+      { "0": "#29180d", "1": "#422814", "2": "#663f1e", "3": "#8f5c2b", "4": "#bf8341", a: "#544f49", b: "#807a72", c: "#b0a99f", d: "#dbd5cb", k: "#24201e" },
+      { "0": "#15241d", "1": "#223b2e", "2": "#345946", "3": "#4c7d62", "4": "#6ca684", a: "#5c5750", b: "#878179", c: "#bab4aa", d: "#e6e0d6", k: "#262220" }
     ];
 
-    const birches = birchPalettes.map((pal, variant) => ({
-      anchorX: 52,
-      anchorY: 144,
-      canvas: buildPixelGridSprite(52, 78, (api) => {
-        const { setPx, fillR } = api;
-        const lean = variant === 1 ? 1 : variant === 2 ? -1 : 0;
-        // Smukły, lekko wygięty biały pień brzozowy z poziomymi prążkami kory
-        for (let y = 36; y <= 70; y++) {
-          const bend = Math.round(lean * ((70 - y) / 20));
-          fillR(23 + bend, y, 6, 1, pal.bark);
-          fillR(24 + bend, y, 3, 1, pal.barkHi);
-          setPx(25 + bend, y, pal.barkLight);
-        }
-        // Ciemne prążki kory brzozowej i korzenie
-        fillR(24, 42, 4, 1, pal.mark); fillR(23, 47, 3, 1, pal.mark);
-        fillR(25, 53, 4, 1, pal.mark); fillR(23, 59, 4, 1, pal.mark);
-        fillR(25, 65, 3, 1, pal.mark);
-        fillR(20, 69, 4, 3, pal.bark); fillR(28, 69, 4, 3, pal.bark);
-        // Rozwidlone gałązki prześwitujące pod koroną
-        fillR(20, 35, 3, 4, pal.bark); fillR(29, 34, 3, 4, pal.bark);
+    const bushPalettes = [
+      { "0": "#0c1a12", "1": "#152e1e", "2": "#22472e", "3": "#346944", "4": "#4e8c5d", a: "#2b1c14", b: "#591522", r: "#992639", R: "#d95567" },
+      { "0": "#131f0f", "1": "#213618", "2": "#335224", "3": "#4b7534", "4": "#6c9c4a", a: "#2b1c14", b: "#243554", r: "#446594", R: "#7ea7db" },
+      { "0": "#0e1d1a", "1": "#18332d", "2": "#264f46", "3": "#397063", "4": "#539484", a: "#2b1c14", b: "#18332d", r: "#264f46", R: "#397063" }
+    ];
 
-        // Ażurowa, lekka korona z wielu drobnych kępek liści
-        const seed = variant * 23 + 11;
-        paintLeafBlob(api, 26 + lean, 28, 17, 12, pal.deep, seed);
-        paintLeafBlob(api, 18, 25, 10, 9, pal.dark, seed + 1);
-        paintLeafBlob(api, 34, 26, 10, 9, pal.dark, seed + 2);
-        paintLeafBlob(api, 26 + lean, 16, 14, 11, pal.dark, seed + 3);
-        paintLeafBlob(api, 20, 22, 9, 7, pal.mid, seed + 4);
-        paintLeafBlob(api, 32, 23, 8, 7, pal.mid, seed + 5);
-        paintLeafBlob(api, 26 + lean, 14, 11, 8, pal.mid, seed + 6);
-        paintLeafBlob(api, 22, 13, 6, 5, pal.hi, seed + 7);
-        paintLeafBlob(api, 31, 18, 6, 4, pal.hi, seed + 8);
-        paintLeafBlob(api, 24, 10, 5, 3, pal.tip, seed + 9);
-        paintLeafBlob(api, 18, 20, 4, 2, pal.tip, seed + 10);
-      }, OUT, 2)
+    const pines = pinePalettes.map((pal) => ({
+      anchorX: 54,
+      anchorY: 146,
+      canvas: renderAsciiSprite(PINE_ART, pal, 3, OUT)
     }));
 
-    const bushes = [
-      { deep: "#0c1a12", dark: "#13291c", mid: "#1f422d", hi: "#2f6142", tip: "#428058", berry: "#a83244", berryHi: "#e66577" },
-      { deep: "#131c10", dark: "#1e2e19", mid: "#2e4726", hi: "#436636", tip: "#5c854a", berry: "#d9c582", berryHi: "#f5e9ba" },
-      { deep: "#0f1c1a", dark: "#182e2a", mid: "#254740", hi: "#36665c", tip: "#4b8578", berry: null, berryHi: null }
-    ].map((pal, idx) => ({
-      anchorX: 38,
-      anchorY: 50,
-      canvas: buildPixelGridSprite(38, 30, (api) => {
-        const { setPx } = api;
-        paintLeafBlob(api, 19, 17, 15, 9, pal.deep, idx * 9 + 1);
-        paintLeafBlob(api, 12, 16, 9, 7, pal.dark, idx * 9 + 2);
-        paintLeafBlob(api, 26, 17, 9, 7, pal.dark, idx * 9 + 3);
-        paintLeafBlob(api, 19, 12, 11, 7, pal.mid, idx * 9 + 4);
-        paintLeafBlob(api, 12, 14, 7, 5, pal.mid, idx * 9 + 5);
-        paintLeafBlob(api, 26, 15, 7, 5, pal.mid, idx * 9 + 6);
-        paintLeafBlob(api, 17, 10, 6, 4, pal.hi, idx * 9 + 7);
-        paintLeafBlob(api, 25, 13, 5, 3, pal.hi, idx * 9 + 8);
-        paintLeafBlob(api, 16, 9, 3, 2, pal.tip, idx * 9 + 9);
-        if (pal.berry) {
-          const pts = [[11, 15], [16, 13], [22, 16], [27, 14], [19, 10]];
-          for (const [bx, by] of pts) {
-            setPx(bx, by, pal.berry);
-            setPx(bx, by - 1, pal.berryHi);
-          }
-        }
-      }, OUT, 2)
+    const oaks = oakPalettes.map((pal) => ({
+      anchorX: 60,
+      anchorY: 138,
+      canvas: renderAsciiSprite(OAK_ART, pal, 3, OUT)
     }));
 
-    // Szczegółowy omszały pniak z słojami i muchomorami + omszały głaz leśny
+    const birches = birchPalettes.map((pal) => ({
+      anchorX: 48,
+      anchorY: 134,
+      canvas: renderAsciiSprite(BIRCH_ART, pal, 3, OUT)
+    }));
+
+    const bushes = bushPalettes.map((pal) => ({
+      anchorX: 39,
+      anchorY: 47,
+      canvas: renderAsciiSprite(BUSH_ART, pal, 3, OUT)
+    }));
+
+    // Omszały pniak z naturalnymi korzeniami i drobnym grzybkiem + omszały głaz leśny
     const stump = {
-      anchorX: 32,
-      anchorY: 42,
-      canvas: buildPixelGridSprite(32, 26, ({ setPx, fillR }) => {
-        fillR(8, 11, 16, 11, "#2b1c15");
-        fillR(10, 11, 8, 10, "#402a20");
-        fillR(11, 12, 3, 8, "#573a2c");
-        fillR(5, 19, 5, 3, "#2b1c15"); fillR(22, 19, 5, 3, "#2b1c15");
-        // Słoje na ściętym wierzchu pniaka
-        fillR(8, 8, 16, 5, "#6b4d38");
-        fillR(9, 9, 14, 3, "#876349");
-        fillR(11, 10, 10, 1, "#a67d5d");
-        fillR(14, 10, 4, 1, "#6b4d38");
-        // Mech i kępka czerwonych muchomorów
-        fillR(7, 17, 6, 4, "#294f2d"); fillR(8, 17, 4, 2, "#3f7543");
-        fillR(20, 15, 5, 4, "#294f2d"); fillR(21, 15, 3, 2, "#3f7543");
-        // Dwa grzybki u stóp pniaka
-        fillR(24, 18, 2, 4, "#ebe2cf");
-        fillR(22, 16, 6, 3, "#b8323e");
-        setPx(23, 17, "#f5eee0"); setPx(26, 17, "#f5eee0");
-        fillR(6, 20, 2, 2, "#e0d6c1");
-        fillR(5, 19, 4, 2, "#c98b44");
-      }, OUT, 2)
+      anchorX: 30,
+      anchorY: 46,
+      canvas: renderAsciiSprite(
+        STUMP_ART,
+        {
+          "2": "#5c3f2b",
+          "3": "#825c40",
+          "4": "#a87c59",
+          a: "#1f140e",
+          b: "#362318",
+          c: "#4f3424",
+          d: "#694732",
+          m: "#315c35",
+          g: "#942b38",
+          k: "#c94958",
+          s: "#dfd5c0"
+        },
+        3,
+        OUT
+      )
     };
 
     const rock = {
@@ -2631,26 +2693,28 @@
         fillR(9, 7, 14, 12, "#414752");
         fillR(11, 8, 9, 6, "#58606e");
         fillR(12, 8, 5, 3, "#707a8a");
-        // Pęknięcie i kępka mchu na skale
         fillR(17, 11, 1, 5, "#23262e"); fillR(18, 15, 2, 1, "#23262e");
         fillR(8, 9, 6, 3, "#2b5230"); fillR(9, 9, 4, 2, "#417847");
         setPx(22, 16, "#2b5230"); setPx(23, 15, "#417847");
       }, OUT, 2)
     };
 
-    // Szczegółowa dzika Sałata leżąca przy ścieżkach (zaokrąglona rozeta spójna z ikoną!)
-    const lettuce = buildPixelGridSprite(22, 18, (api) => {
-      const { setPx } = api;
-      paintLeafBlob(api, 11, 10, 7.5, 5.5, "#24592d", 31);
-      paintLeafBlob(api, 7, 10, 4.5, 4, "#2f7539", 32);
-      paintLeafBlob(api, 15, 10, 4.5, 4, "#2f7539", 33);
-      paintLeafBlob(api, 11, 8, 6, 4.8, "#419946", 34);
-      paintLeafBlob(api, 11, 8.5, 4.5, 3.6, "#60bf58", 35);
-      paintLeafBlob(api, 11, 8.5, 2.8, 2.2, "#8ee07b", 36);
-      setPx(10, 8, "#c4f5ab"); setPx(11, 8, "#eefce3");
-      setPx(6, 10, "#204d28"); setPx(16, 10, "#204d28");
-      setPx(10, 13, "#d8ebcb"); setPx(12, 13, "#d8ebcb");
-    }, OUT, 2);
+    // Ręcznie pikselowana dzika Sałata
+    const LETTUCE_ART = [
+      "....3333....",
+      "..3444322...",
+      ".344332211..",
+      "33432221110.",
+      "23222111100.",
+      ".221111000..",
+      "..1100000..."
+    ];
+    const lettuce = renderAsciiSprite(
+      LETTUCE_ART,
+      { "0": "#1c4723", "1": "#296632", "2": "#3d9443", "3": "#65c75c", "4": "#a8ed8c" },
+      3,
+      OUT
+    );
 
     return { pines, oaks, birches, bushes, stump, rock, lettuce };
   }
@@ -2888,7 +2952,9 @@
       addTree(t);
     }
 
-    // 4. Pre-render organicznego podłoża lasu (półrozdzielczość 2240x1408 rysowana 2x pixel-art)
+    // 4. Pre-render malarskiego, pikselowo teksturowanego podłoża lasu (2240x1408 @ 2x)
+    //    Zamiast płaskiego brązowego paska z kropkami: pole odległości + ditherowanie Bayera 4x4,
+    //    wielotonowa faktura ubitej ziemi i kolein, mech wnikający w brzegi ścieżki oraz skupiska paproci, korzeni i liści.
     const gw = FOREST_W / 2;
     const gh = FOREST_H / 2;
     const groundCanvas = document.createElement("canvas");
@@ -2897,171 +2963,302 @@
     const gctx = groundCanvas.getContext("2d");
     gctx.imageSmoothingEnabled = false;
 
-    // Baza: ciemna leśna ściółka
-    gctx.fillStyle = "#101b14";
-    gctx.fillRect(0, 0, gw, gh);
+    const DF_STEP = 32;
+    const dfCols = Math.ceil(FOREST_W / DF_STEP) + 1;
+    const dfRows = Math.ceil(FOREST_H / DF_STEP) + 1;
+    const sdGrid = new Float32Array(dfCols * dfRows);
+    const clearGrid = new Float32Array(dfCols * dfRows);
 
-    // Organiczne plamy mchu w głębi lasu
-    for (let i = 0; i < 1600; i++) {
-      const mx = Math.floor(rng() * gw);
-      const my = Math.floor(rng() * gh);
-      const mw = 8 + Math.floor(rng() * 24);
-      const mh = 6 + Math.floor(rng() * 16);
-      gctx.fillStyle = rng() < 0.5 ? "#142219" : "#18291e";
-      gctx.fillRect(mx, my, mw, mh);
-    }
+    for (let ry = 0; ry < dfRows; ry++) {
+      const wy = ry * DF_STEP;
+      for (let rx = 0; rx < dfCols; rx++) {
+        const wx = rx * DF_STEP;
+        const idx = ry * dfCols + rx;
+        sdGrid[idx] = forestSignedDist(wx, wy);
 
-    // Organiczne polany (z falującym brzegiem zamiast kwadratów)
-    function fillOrganicGlade(glade, scaleR, color) {
-      gctx.fillStyle = color;
-      gctx.beginPath();
-      const segs = 40;
-      for (let i = 0; i <= segs; i++) {
-        const ang = (i / segs) * Math.PI * 2;
-        const bx = glade.x + Math.cos(ang) * glade.rx * scaleR;
-        const by = glade.y + Math.sin(ang) * glade.ry * scaleR;
-        const w = 1 + forestNoise2D(bx * 0.0085, by * 0.0085) * 0.09;
-        const px = (glade.x + Math.cos(ang) * glade.rx * scaleR * w) * 0.5;
-        const py = (glade.y + Math.sin(ang) * glade.ry * scaleR * w) * 0.5;
-        if (i === 0) gctx.moveTo(px, py);
-        else gctx.lineTo(px, py);
-      }
-      gctx.closePath();
-      gctx.fill();
-    }
-
-    for (const g of FOREST_GLADES) {
-      if (g.kind === "clearing") {
-        fillOrganicGlade(g, 1.08, "#1e3021");
-        fillOrganicGlade(g, 0.96, "#283f28");
-        fillOrganicGlade(g, 0.78, "#314d30");
-      } else if (g.kind === "grandma") {
-        fillOrganicGlade(g, 1.06, "#223322");
-        fillOrganicGlade(g, 0.92, "#30432d");
-        fillOrganicGlade(g, 0.72, "#3a4d34");
-      } else if (g.kind === "center") {
-        fillOrganicGlade(g, 1.06, "#252f22");
-        fillOrganicGlade(g, 0.9, "#353328");
-      } else {
-        fillOrganicGlade(g, 1.04, "#27271e");
-        fillOrganicGlade(g, 0.88, "#3a3025");
-      }
-    }
-
-    // Kręte ścieżki leśne (3 warstwy miękkiego przejścia ziemi i ściółki)
-    gctx.lineCap = "round";
-    gctx.lineJoin = "round";
-    const strokeAllTrails = (widthMult, color) => {
-      gctx.strokeStyle = color;
-      for (const tr of forestTrails) {
-        gctx.lineWidth = tr.hw * widthMult;
-        gctx.beginPath();
-        for (let i = 0; i < tr.pts.length; i++) {
-          const px = tr.pts[i].x * 0.5;
-          const py = tr.pts[i].y * 0.5;
-          if (i === 0) gctx.moveTo(px, py);
-          else gctx.lineTo(px, py);
+        let cm = 0;
+        for (const g of FOREST_GLADES) {
+          if (g.kind !== "clearing" && g.kind !== "grandma") continue;
+          const nd = Math.hypot((wx - g.x) / g.rx, (wy - g.y) / g.ry);
+          const v = Math.max(0, Math.min(1, (1.16 - nd) / 0.34));
+          if (v > cm) cm = v;
         }
-        gctx.stroke();
+        clearGrid[idx] = cm;
       }
-    };
-    strokeAllTrails(1.16, "#27261e");
-    strokeAllTrails(0.94, "#3b3025");
-    strokeAllTrails(0.62, "#493b2d");
+    }
 
-    // Brukowana dróżka przed drzwiami Chatki Babci + ciepła poświata z okien na trawie
-    gctx.fillStyle = "rgba(245, 200, 105, 0.08)";
-    gctx.fillRect(Math.round((FOREST_COTTAGE.x - 130) * 0.5), Math.round((FOREST_COTTAGE.y - 40) * 0.5), 130, 68);
-    for (let i = 0; i < 18; i++) {
-      const sx = (FOREST_COTTAGE.x - 18 + (rng() - 0.5) * 46) * 0.5;
-      const sy = (FOREST_COTTAGE.y - 16 + i * 10) * 0.5;
-      const sw = 8 + Math.floor(rng() * 6);
-      gctx.fillStyle = "#2b2622";
-      gctx.fillRect(Math.round(sx) - 1, Math.round(sy) - 1, sw + 2, 7);
-      gctx.fillStyle = i % 2 === 0 ? "#635a52" : "#524a43";
-      gctx.fillRect(Math.round(sx), Math.round(sy), sw, 5);
-      gctx.fillStyle = "#7a7066";
+    // Szybka okresowa tablica szumu 256x256 (eliminuje miliony wywołań funkcji szumu na starcie!)
+    const LUT_N = 256;
+    const noiseLut = new Float32Array(LUT_N * LUT_N);
+    for (let ly = 0; ly < LUT_N; ly++) {
+      for (let lx = 0; lx < LUT_N; lx++) {
+        // Płynny szum cykliczny o okresie 256
+        const nx = (lx / LUT_N) * 16;
+        const ny = (ly / LUT_N) * 16;
+        const ix = Math.floor(nx) & 15;
+        const iy = Math.floor(ny) & 15;
+        const ix1 = (ix + 1) & 15;
+        const iy1 = (iy + 1) & 15;
+        const fx = nx - Math.floor(nx);
+        const fy = ny - Math.floor(ny);
+        const u = fx * fx * (3 - 2 * fx);
+        const v = fy * fy * (3 - 2 * fy);
+        const a = hash2D(ix, iy);
+        const b = hash2D(ix1, iy);
+        const c = hash2D(ix, iy1);
+        const d = hash2D(ix1, iy1);
+        noiseLut[(ly << 8) | lx] = (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 2 - 1;
+      }
+    }
+
+    const bayer4 = [
+      0 / 16,  8 / 16,  2 / 16, 10 / 16,
+     12 / 16,  4 / 16, 14 / 16,  6 / 16,
+      3 / 16, 11 / 16,  1 / 16,  9 / 16,
+     15 / 16,  7 / 16, 13 / 16,  5 / 16
+    ];
+
+    const dirtRamp = [
+      [38, 33, 25], // wilgotny skraj ziemi i ściółki
+      [53, 43, 33], // ciemna ziemia leśna
+      [68, 54, 41], // ubita ścieżka
+      [83, 66, 50], // przetarty jasny środek
+      [98, 79, 60]  // suche, piaszczyste przetarcia
+    ];
+    const meadowRamp = [
+      [27, 45, 28], // cień na skraju polany
+      [36, 59, 34], // ciemniejsza trawa
+      [46, 74, 42], // główna murawa polany
+      [58, 92, 50], // słoneczne plamy trawy
+      [71, 109, 59] // jasne prześwity słońca
+    ];
+    const forestFloorRamp = [
+      [12, 22, 16], // najgłębszy cień pod koronami
+      [17, 31, 22], // ciemna ściółka
+      [24, 42, 29], // mech leśny
+      [32, 54, 36]  // jaśniejsze kępy mchu
+    ];
+
+    function pickRgb(ramp, val, x, y) {
+      const s = Math.max(0, Math.min(ramp.length - 1.001, val * (ramp.length - 1)));
+      const i = s | 0;
+      const b = bayer4[((y & 3) << 2) | (x & 3)];
+      return ramp[s - i > b ? Math.min(ramp.length - 1, i + 1) : i];
+    }
+
+    if (typeof gctx.createImageData === "function") {
+      const img = gctx.createImageData(gw, gh);
+      const data = img.data;
+      const invStep = 2 / DF_STEP; // 1 px na groundCanvas = 2 px w świecie
+
+      for (let py = 0; py < gh; py++) {
+        const fy = py * invStep;
+        const y0 = fy | 0;
+        const y1 = Math.min(dfRows - 1, y0 + 1);
+        const ty = fy - y0;
+        const row0 = y0 * dfCols;
+        const row1 = y1 * dfCols;
+
+        for (let px = 0; px < gw; px++) {
+          const fx = px * invStep;
+          const x0 = fx | 0;
+          const x1 = Math.min(dfCols - 1, x0 + 1);
+          const tx = fx - x0;
+
+          // Dwuliniowa interpolacja pola odległości i maski polan
+          const sdTop = sdGrid[row0 + x0] + (sdGrid[row0 + x1] - sdGrid[row0 + x0]) * tx;
+          const sdBot = sdGrid[row1 + x0] + (sdGrid[row1 + x1] - sdGrid[row1 + x0]) * tx;
+          const sd = sdTop + (sdBot - sdTop) * ty;
+
+          const cmTop = clearGrid[row0 + x0] + (clearGrid[row0 + x1] - clearGrid[row0 + x0]) * tx;
+          const cmBot = clearGrid[row1 + x0] + (clearGrid[row1 + x1] - clearGrid[row1 + x0]) * tx;
+          const cm = cmTop + (cmBot - cmTop) * ty;
+
+          // Błyskawiczne odczyty 3 oktaw szumu z okresowej tablicy LUT
+          const nBroad = noiseLut[(((py >> 1) & 255) << 8) | ((px >> 1) & 255)];
+          const nMed = noiseLut[((((py * 2 + 53) & 255) << 8) | ((px * 2 + 117) & 255))];
+          const nFine = noiseLut[((((py * 5 + 19) & 255) << 8) | ((px * 5 + 83) & 255))];
+          const grain = nBroad * 0.52 + nMed * 0.32 + nFine * 0.16;
+
+          const b = bayer4[((py & 3) << 2) | (px & 3)];
+          const warpedSd = sd + nBroad * 14 + nMed * 6;
+
+          let rgb;
+          if (cm > 0.18 && warpedSd < 14) {
+            const meadowBlend = Math.max(0, Math.min(1, (cm - 0.18) / 0.55 + nBroad * 0.22));
+            if (meadowBlend > b) {
+              const sunDapple = 0.44 + grain * 0.48 + (cm - 0.45) * 0.25 - Math.max(0, (warpedSd + 22) / 55) * 0.26;
+              rgb = pickRgb(meadowRamp, sunDapple, px, py);
+            } else {
+              const wear = Math.max(0, Math.min(1, (-warpedSd) / 68)) * 0.65 + grain * 0.38;
+              rgb = pickRgb(dirtRamp, wear, px, py);
+            }
+          } else if (warpedSd < 2) {
+            // Naturalna leśna ścieżka: nieregularne przetarcia ziemi, wilgotne zagłębienia i mech na poboczach
+            const edgeDist = -warpedSd;
+            const grassCreep = Math.max(0, 1 - edgeDist / 26) + nBroad * 0.28 + nMed * 0.16;
+            if (grassCreep > 0.68 + b * 0.32) {
+              const mossTone = 0.45 + grain * 0.45;
+              rgb = pickRgb(forestFloorRamp, mossTone, px, py);
+            } else {
+              const centerWear = Math.min(1, edgeDist / 58) * 0.56;
+              const soilTone = 0.2 + centerWear + grain * 0.48;
+              rgb = pickRgb(dirtRamp, soilTone, px, py);
+            }
+          } else {
+            const edgeLight = Math.max(0, 1 - warpedSd / 80) * 0.28;
+            const floorTone = 0.28 + edgeLight + grain * 0.46;
+            rgb = pickRgb(forestFloorRamp, floorTone, px, py);
+          }
+
+          const o = (py * gw + px) * 4;
+          data[o] = rgb[0];
+          data[o + 1] = rgb[1];
+          data[o + 2] = rgb[2];
+          data[o + 3] = 255;
+        }
+      }
+      gctx.putImageData(img, 0, 0);
+    } else {
+      gctx.fillStyle = "#121f16";
+      gctx.fillRect(0, 0, gw, gh);
+    }
+
+    // Brukowana dróżka z mchem przed drzwiami Chatki Babci + ciepła poświata z okien
+    drawPixelHalo(gctx, FOREST_COTTAGE.x * 0.5, (FOREST_COTTAGE.y + 10) * 0.5, 62, "rgba(245, 200, 105, 0.08)");
+    for (let i = 0; i < 16; i++) {
+      const sx = (FOREST_COTTAGE.x - 16 + (rng() - 0.5) * 40) * 0.5;
+      const sy = (FOREST_COTTAGE.y - 12 + i * 11) * 0.5;
+      const sw = 7 + Math.floor(rng() * 6);
+      const sh = 4 + Math.floor(rng() * 3);
+      gctx.fillStyle = "#24211e";
+      gctx.fillRect(Math.round(sx) - 1, Math.round(sy) - 1, sw + 2, sh + 2);
+      gctx.fillStyle = i % 2 === 0 ? "#665e55" : "#544d46";
+      gctx.fillRect(Math.round(sx), Math.round(sy), sw, sh);
+      gctx.fillStyle = "#80776d";
       gctx.fillRect(Math.round(sx) + 1, Math.round(sy), Math.max(2, sw - 2), 1);
     }
 
-    // Bogate detale podłoża: paprocie, kępki trawy, polne kwiaty, muchomory, korzenie, kamyki i liście
-    for (let i = 0; i < 4800; i++) {
-      const wx = 80 + rng() * (FOREST_W - 160);
-      const wy = 80 + rng() * (FOREST_H - 160);
+    // Naturalne skupiska detali na ziemi (zamiast przypadkowych kropek!):
+    // 1. Rozłożyste kępy paproci wzdłuż krawędzi lasu i polan
+    function drawFernCluster(cx, cy) {
+      gctx.fillStyle = "#122115";
+      gctx.fillRect(cx - 4, cy + 1, 9, 3);
+      gctx.fillStyle = "#224226";
+      gctx.fillRect(cx - 4, cy - 1, 9, 2);
+      gctx.fillRect(cx - 2, cy - 3, 5, 5);
+      gctx.fillStyle = "#356339";
+      gctx.fillRect(cx - 3, cy - 1, 3, 1);
+      gctx.fillRect(cx + 1, cy - 1, 3, 1);
+      gctx.fillRect(cx - 1, cy - 3, 2, 3);
+      gctx.fillStyle = "#4d854f";
+      gctx.fillRect(cx - 2, cy - 2, 1, 1);
+      gctx.fillRect(cx + 2, cy - 2, 1, 1);
+      gctx.fillRect(cx, cy - 3, 1, 1);
+    }
+
+    // 2. Wystające, kręte korzenie drzew wnikające z pobocza w ziemię ścieżki
+    function drawRootTendril(cx, cy, dirX, dirY) {
+      let rx = cx, ry = cy;
+      const len = 7 + Math.floor(rng() * 7);
+      for (let s = 0; s < len; s++) {
+        const thick = s < 3 ? 2 : 1;
+        gctx.fillStyle = "#1f140f";
+        gctx.fillRect(Math.round(rx), Math.round(ry) + 1, thick + 1, thick);
+        gctx.fillStyle = s < 4 ? "#422d20" : "#332219";
+        gctx.fillRect(Math.round(rx), Math.round(ry), thick, thick);
+        rx += dirX + (rng() - 0.5) * 0.7;
+        ry += dirY + (rng() - 0.5) * 0.7;
+      }
+    }
+
+    // 3. Naturalne skupiska 3–5 kamyków wtopionych w ziemię ścieżki
+    function drawStoneCluster(cx, cy) {
+      const cnt = 2 + Math.floor(rng() * 3);
+      for (let k = 0; k < cnt; k++) {
+        const ox = Math.round(cx + (rng() - 0.5) * 10);
+        const oy = Math.round(cy + (rng() - 0.5) * 7);
+        const sw = 2 + Math.floor(rng() * 3);
+        const sh = 2 + (rng() < 0.35 ? 1 : 0);
+        gctx.fillStyle = "#261e17";
+        gctx.fillRect(ox, oy + 1, sw + 1, sh);
+        gctx.fillStyle = k === 0 ? "#695d52" : "#544a40";
+        gctx.fillRect(ox, oy, sw, sh);
+        gctx.fillStyle = "#85786b";
+        gctx.fillRect(ox, oy, Math.max(1, sw - 1), 1);
+      }
+    }
+
+    // 4. Zawieje opadłych liści przy skraju ścieżek (skupiska zamiast pojedynczych kropek)
+    function drawLeafDrift(cx, cy) {
+      const lCols = ["#6b4226", "#85522d", "#9e6738", "#573922"];
+      const cnt = 5 + Math.floor(rng() * 6);
+      for (let k = 0; k < cnt; k++) {
+        const lx = Math.round(cx + (rng() - 0.5) * 16);
+        const ly = Math.round(cy + (rng() - 0.5) * 10);
+        gctx.fillStyle = lCols[Math.floor(rng() * lCols.length)];
+        gctx.fillRect(lx, ly, rng() < 0.5 ? 2 : 1, 1);
+        if (rng() < 0.4) gctx.fillRect(lx + 1, ly + 1, 1, 1);
+      }
+    }
+
+    // 5. Kępki polnych kwiatów i wysokiej trawy na polanach
+    function drawMeadowPatch(cx, cy) {
+      const fCols = ["#f2e7c4", "#e3c06b", "#8fbbe6", "#d95d6f"];
+      const col = fCols[Math.floor(rng() * fCols.length)];
+      const cnt = 3 + Math.floor(rng() * 4);
+      for (let k = 0; k < cnt; k++) {
+        const fx = Math.round(cx + (rng() - 0.5) * 14);
+        const fy = Math.round(cy + (rng() - 0.5) * 10);
+        gctx.fillStyle = "#274727";
+        gctx.fillRect(fx, fy + 1, 2, 2);
+        gctx.fillStyle = "#487844";
+        gctx.fillRect(fx - 1, fy, 1, 2);
+        gctx.fillRect(fx + 2, fy, 1, 2);
+        if (k < 3) {
+          gctx.fillStyle = col;
+          gctx.fillRect(fx, fy, 2, 1);
+        }
+      }
+    }
+
+    // Rozmieszczenie spójnych grup detali wzdłuż krawędzi lasu, ścieżek i na polanach
+    for (let i = 0; i < 680; i++) {
+      const wx = 120 + rng() * (FOREST_W - 240);
+      const wy = 120 + rng() * (FOREST_H - 240);
       const sd = forestSignedDist(wx, wy);
-      if (sd > 24) continue;
       const gx = Math.round(wx * 0.5);
       const gy = Math.round(wy * 0.5);
 
-      let onClearing = false;
-      for (const g of FOREST_GLADES) {
-        if ((g.kind === "clearing" || g.kind === "grandma") && Math.hypot((wx - g.x) / g.rx, (wy - g.y) / g.ry) < 0.94) {
-          onClearing = true;
-          break;
-        }
-      }
-
-      if (onClearing) {
-        const r = rng();
-        if (r < 0.48) {
-          // Źdźbła trawy w kępkach
-          gctx.fillStyle = "#253b24";
-          gctx.fillRect(gx, gy + 1, 5, 2);
-          gctx.fillStyle = r < 0.24 ? "#3f633c" : "#4f7a49";
-          gctx.fillRect(gx, gy - 1, 1, 3);
-          gctx.fillRect(gx + 2, gy - 2, 1, 4);
-          gctx.fillRect(gx + 4, gy - 1, 1, 3);
-        } else if (r < 0.72) {
-          // Drobne leśne kwiaty (stokrotki, dzwonki, jaskry, maki)
-          const fColors = ["#f0e6c2", "#e0be6b", "#8ebae3", "#d65a6c"];
-          gctx.fillStyle = "#274527";
-          gctx.fillRect(gx, gy + 1, 4, 2);
-          gctx.fillStyle = fColors[Math.floor(rng() * fColors.length)];
-          gctx.fillRect(gx + 1, gy, 2, 2);
-          if (rng() < 0.45) gctx.fillRect(gx + 3, gy - 1, 1, 1);
-        } else if (r < 0.9) {
-          // Rozłożysta paproć leśna
-          gctx.fillStyle = "#1c331e";
-          gctx.fillRect(gx - 2, gy, 7, 3);
-          gctx.fillStyle = "#2f5732";
-          gctx.fillRect(gx - 1, gy - 1, 5, 2);
-          gctx.fillRect(gx + 1, gy - 2, 2, 4);
-          gctx.fillStyle = "#467a48";
-          gctx.fillRect(gx, gy - 1, 3, 1);
+      // Krawędź ścieżki i lasu: paprocie, korzenie, skupiska opadłych liści
+      if (sd > -26 && sd < 14) {
+        const roll = rng();
+        if (roll < 0.46) {
+          drawFernCluster(gx, gy);
+        } else if (roll < 0.78) {
+          drawLeafDrift(gx, gy);
         } else {
-          // Miniaturowe grzybki / muchomory
-          gctx.fillStyle = "#e3d9c3";
-          gctx.fillRect(gx + 1, gy + 1, 1, 2);
-          gctx.fillStyle = rng() < 0.5 ? "#bd3a46" : "#c7944c";
-          gctx.fillRect(gx, gy, 3, 1);
+          // Korzeń skierowany w stronę ścieżki (w dół gradientu sd)
+          const ddx = forestSignedDist(wx - 8, wy) - forestSignedDist(wx + 8, wy);
+          const ddy = forestSignedDist(wx, wy - 8) - forestSignedDist(wx, wy + 8);
+          const dl = Math.hypot(ddx, ddy) || 1;
+          drawRootTendril(gx, gy, (ddx / dl) * 1.4, (ddy / dl) * 1.4);
         }
-      } else {
-        const r = rng();
-        if (r < 0.36) {
-          // Kamyczki z cieniem i jasnym błyskiem
-          gctx.fillStyle = "#292018";
-          gctx.fillRect(gx, gy + 1, 4, 2);
-          gctx.fillStyle = r < 0.18 ? "#594b3e" : "#6b5d50";
-          gctx.fillRect(gx, gy, 3, 2);
-          gctx.fillStyle = "#857668";
-          gctx.fillRect(gx, gy, 1, 1);
-        } else if (r < 0.68) {
-          // Opadłe liście jesienne i gałązki
-          gctx.fillStyle = r < 0.48 ? "#6e4629" : r < 0.58 ? "#8c5b32" : "#543a24";
-          gctx.fillRect(gx, gy, 2, 2);
-          if (r > 0.6) gctx.fillRect(gx + 2, gy + 1, 2, 1);
-        } else if (r < 0.88) {
-          // Kępki mchu i drobnej paproci przy krawędzi ścieżki
-          gctx.fillStyle = "#223821";
-          gctx.fillRect(gx, gy, 5, 3);
-          gctx.fillStyle = "#365934";
-          gctx.fillRect(gx + 1, gy, 3, 2);
+      } else if (sd <= -26) {
+        let onClearing = false;
+        for (const g of FOREST_GLADES) {
+          if ((g.kind === "clearing" || g.kind === "grandma") && Math.hypot((wx - g.x) / g.rx, (wy - g.y) / g.ry) < 0.9) {
+            onClearing = true;
+            break;
+          }
+        }
+        if (onClearing) {
+          if (rng() < 0.72) drawMeadowPatch(gx, gy);
+          else drawFernCluster(gx, gy);
         } else {
-          // Wystający korzeń lub sucha gałązka na skraju drogi
-          gctx.fillStyle = "#2e1f17";
-          gctx.fillRect(gx, gy, 6, 2);
-          gctx.fillStyle = "#473124";
-          gctx.fillRect(gx + 1, gy, 4, 1);
+          const roll = rng();
+          if (roll < 0.55) drawStoneCluster(gx, gy);
+          else drawLeafDrift(gx, gy);
         }
       }
     }
