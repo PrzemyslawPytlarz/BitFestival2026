@@ -45,6 +45,7 @@
   const cutsceneTitleEl = document.getElementById("cutscene-title");
   const cutsceneCaptionEl = document.getElementById("cutscene-caption");
   const cutsceneAssetHintEl = document.getElementById("cutscene-asset-hint");
+  const cutsceneReplayBtn = document.getElementById("cutscene-replay-btn");
   const cutsceneContinueBtn = document.getElementById("cutscene-continue-btn");
   const bgmToggleBtn = document.getElementById("bgm-toggle");
 
@@ -66,6 +67,14 @@
       loopStart: 0.0,
       loopTriggerAt: 187.0, // dur ~197.45s, lastStrong ~193.0s -> 6.0s miękkiego przenikania
       loopFadeSec: 6.0
+    },
+    // Architektura gotowa pod przyszły soundtrack Księgi II (wystarczy dodać MP3 do soundtracks/ i wpisać ścieżkę w src)
+    gingerbread: {
+      src: null,
+      baseVolume: 0.44,
+      loopStart: 0.0,
+      loopTriggerAt: 85.0,
+      loopFadeSec: 5.5
     }
   };
 
@@ -182,6 +191,12 @@
     }
 
     const cfg = BGM_TRACKS[trackKey];
+    if (!cfg || !cfg.src) {
+      // Brak przypisanego pliku audio dla sceny (np. Księga II) — łagodne wyciszenie poprzedniego utworu
+      fadeOutAllExcept(null, crossfadeSec);
+      bgmState.activeDeck = null;
+      return;
+    }
     const nextDeck = startDeck(trackKey, crossfadeSec, cfg.loopStart);
     fadeOutAllExcept(nextDeck, crossfadeSec);
   }
@@ -191,7 +206,7 @@
     if (bgmState.unlocked && bgmState.activeDeck && !bgmState.activeDeck.audio.paused) return;
     bgmState.unlocked = true;
     const cfg = BGM_TRACKS[bgmState.currentTrackKey];
-    if (!cfg) return;
+    if (!cfg || !cfg.src) return;
     const deck = startDeck(bgmState.currentTrackKey, 1.8, cfg.loopStart);
     fadeOutAllExcept(deck, 1.5);
   }
@@ -282,8 +297,14 @@
     kapturek: { base: 380, ratios: [1.0, 1.12, 1.20, 1.35, 1.5], cutoff: 1120, dur: 0.074, gain: 0.072, glide: 1.11, warbleChance: 0.22 },
     devourer: { base: 310, ratios: [1.0, 1.06, 1.19, 1.33],      cutoff: 880,  dur: 0.088, gain: 0.080, glide: 0.88, warbleChance: 0.20 },
     grandma:  { base: 232, ratios: [1.0, 1.09, 1.20, 1.32],      cutoff: 760,  dur: 0.090, gain: 0.076, glide: 0.95, warbleChance: 0.16 },
-    patrik:   { base: 460, ratios: [1.0, 1.12, 1.26, 1.42],      cutoff: 1180, dur: 0.055, gain: 0.060, glide: 1.18, warbleChance: 0.25 },
-    narrator: { base: 168, ratios: [1.0, 1.08, 1.18],            cutoff: 560,  dur: 0.060, gain: 0.048, glide: 0.95, warbleChance: 0.05 }
+    patrik:    { base: 460, ratios: [1.0, 1.12, 1.26, 1.42],      cutoff: 1180, dur: 0.055, gain: 0.060, glide: 1.18, warbleChance: 0.25 },
+    malgosia:  { base: 410, ratios: [1.0, 1.14, 1.25, 1.40, 1.5], cutoff: 1160, dur: 0.074, gain: 0.072, glide: 1.14, warbleChance: 0.26 },
+    jas:       { base: 335, ratios: [1.0, 1.07, 1.18, 1.30],      cutoff: 900,  dur: 0.078, gain: 0.072, glide: 0.90, warbleChance: 0.16 },
+    bliznieta: { base: 245, ratios: [1.0, 1.06, 1.19, 1.34],      cutoff: 760,  dur: 0.095, gain: 0.090, glide: 0.85, warbleChance: 0.24 },
+    drwal:     { base: 118, ratios: [1.0, 1.06, 1.14, 1.22],      cutoff: 480,  dur: 0.092, gain: 0.098, glide: 0.88, warbleChance: 0.07 },
+    kruk:      { base: 495, ratios: [1.0, 1.15, 1.28, 1.44],      cutoff: 1220, dur: 0.052, gain: 0.062, glide: 1.22, warbleChance: 0.30 },
+    czarownica:{ base: 265, ratios: [1.0, 1.12, 1.26, 1.38],      cutoff: 860,  dur: 0.096, gain: 0.074, glide: 1.08, warbleChance: 0.22 },
+    narrator:  { base: 168, ratios: [1.0, 1.08, 1.18],            cutoff: 560,  dur: 0.060, gain: 0.048, glide: 0.95, warbleChance: 0.05 }
   };
 
   function resolveVoiceKey(speaker = "") {
@@ -298,6 +319,12 @@
     }
     if (s.includes("babci")) return "grandma";
     if (s.includes("patrik") || s.includes("zając")) return "patrik";
+    if (s.includes("małgos")) return "malgosia";
+    if (s.includes("bliźni") || s.includes("lukr")) return "bliznieta";
+    if (s.includes("jaś") || s.includes("jasi")) return "jas";
+    if (s.includes("drwal") || s.includes("ojci")) return "drwal";
+    if (s.includes("kruk")) return "kruk";
+    if (s.includes("czarown") || s.includes("spalon")) return "czarownica";
     return "narrator";
   }
 
@@ -553,6 +580,107 @@
     });
   }
 
+  // Generator bufora szumu (dla kinowych efektów cięcia, strzału, futra, trzasku)
+  let sfxNoiseBuffer = null;
+  function getNoiseBuffer(ac) {
+    if (sfxNoiseBuffer && sfxNoiseBuffer.sampleRate === ac.sampleRate) return sfxNoiseBuffer;
+    const len = Math.floor(ac.sampleRate * 1.2);
+    const buf = ac.createBuffer(1, len, ac.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    sfxNoiseBuffer = buf;
+    return buf;
+  }
+
+  // Kinowe efekty dźwiękowe zsynchronizowane z animacjami czynności (styl Among Us / mroczna baśń)
+  function playCutsceneCue(cueType) {
+    if (bgmState.muted) return;
+    const ac = ensureSfxCtx();
+    if (!ac) return;
+    const t0 = ac.currentTime + 0.005;
+
+    const addNoiseBurst = ({ start = t0, dur = 0.25, fStart = 1200, fEnd = 220, type = "bandpass", Q = 1.4, peak = 0.18 }) => {
+      const src = ac.createBufferSource();
+      src.buffer = getNoiseBuffer(ac);
+      const flt = ac.createBiquadFilter();
+      flt.type = type;
+      flt.frequency.setValueAtTime(fStart, start);
+      flt.frequency.exponentialRampToValueAtTime(Math.max(40, fEnd), start + dur);
+      flt.Q.setValueAtTime(Q, start);
+      const env = ac.createGain();
+      env.gain.setValueAtTime(0.0001, start);
+      env.gain.linearRampToValueAtTime(peak, start + Math.min(0.02, dur * 0.25));
+      env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+      src.connect(flt);
+      flt.connect(env);
+      env.connect(ac.destination);
+      src.start(start);
+      src.stop(start + dur + 0.02);
+    };
+
+    const addTone = ({ start = t0, dur = 0.22, fStart = 200, fEnd = 80, wave = "sine", peak = 0.16, cutoff = 1200 }) => {
+      const osc = ac.createOscillator();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(fStart, start);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(24, fEnd), start + dur);
+      const flt = ac.createBiquadFilter();
+      flt.type = "lowpass";
+      flt.frequency.setValueAtTime(cutoff, start);
+      const env = ac.createGain();
+      env.gain.setValueAtTime(0.0001, start);
+      env.gain.linearRampToValueAtTime(peak, start + Math.min(0.015, dur * 0.2));
+      env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+      osc.connect(flt);
+      flt.connect(env);
+      env.connect(ac.destination);
+      osc.start(start);
+      osc.stop(start + dur + 0.03);
+    };
+
+    if (cueType === "whoosh") {
+      addNoiseBurst({ dur: 0.34, fStart: 180, fEnd: 920, type: "bandpass", Q: 1.8, peak: 0.14 });
+      addTone({ start: t0 + 0.05, dur: 0.28, fStart: 120, fEnd: 42, wave: "sine", peak: 0.18, cutoff: 420 });
+    } else if (cueType === "glint") {
+      addTone({ dur: 0.24, fStart: 880, fEnd: 1480, wave: "sine", peak: 0.075, cutoff: 2400 });
+      addTone({ start: t0 + 0.02, dur: 0.28, fStart: 1320, fEnd: 1760, wave: "triangle", peak: 0.035, cutoff: 2600 });
+    } else if (cueType === "cock") {
+      addNoiseBurst({ start: t0, dur: 0.045, fStart: 2400, fEnd: 900, type: "bandpass", Q: 4.5, peak: 0.13 });
+      addTone({ start: t0, dur: 0.04, fStart: 780, fEnd: 420, wave: "triangle", peak: 0.08, cutoff: 1800 });
+      addNoiseBurst({ start: t0 + 0.11, dur: 0.055, fStart: 2800, fEnd: 1100, type: "bandpass", Q: 5.0, peak: 0.15 });
+      addTone({ start: t0 + 0.11, dur: 0.05, fStart: 940, fEnd: 520, wave: "triangle", peak: 0.09, cutoff: 2000 });
+    } else if (cueType === "slash") {
+      addNoiseBurst({ start: t0, dur: 0.22, fStart: 2600, fEnd: 340, type: "bandpass", Q: 1.5, peak: 0.24 });
+      addNoiseBurst({ start: t0 + 0.06, dur: 0.20, fStart: 2100, fEnd: 260, type: "bandpass", Q: 1.6, peak: 0.20 });
+      addTone({ start: t0, dur: 0.28, fStart: 220, fEnd: 46, wave: "sawtooth", peak: 0.16, cutoff: 520 });
+    } else if (cueType === "gunshot") {
+      addNoiseBurst({ start: t0, dur: 0.14, fStart: 1800, fEnd: 180, type: "lowpass", Q: 0.9, peak: 0.32 });
+      addNoiseBurst({ start: t0 + 0.06, dur: 0.65, fStart: 780, fEnd: 120, type: "lowpass", Q: 0.8, peak: 0.15 });
+      addTone({ start: t0, dur: 0.36, fStart: 165, fEnd: 34, wave: "sine", peak: 0.28, cutoff: 420 });
+    } else if (cueType === "bite") {
+      addNoiseBurst({ start: t0, dur: 0.12, fStart: 1450, fEnd: 260, type: "bandpass", Q: 2.2, peak: 0.24 });
+      addTone({ start: t0, dur: 0.20, fStart: 190, fEnd: 48, wave: "triangle", peak: 0.22, cutoff: 480 });
+      addNoiseBurst({ start: t0 + 0.07, dur: 0.10, fStart: 980, fEnd: 300, type: "bandpass", Q: 3.0, peak: 0.14 });
+    } else if (cueType === "fur_drape") {
+      addNoiseBurst({ start: t0, dur: 0.45, fStart: 620, fEnd: 240, type: "lowpass", Q: 1.2, peak: 0.14 });
+      addTone({ start: t0 + 0.04, dur: 0.95, fStart: 138, fEnd: 110, wave: "sine", peak: 0.14, cutoff: 520 });
+      addTone({ start: t0 + 0.08, dur: 0.85, fStart: 207, fEnd: 196, wave: "triangle", peak: 0.06, cutoff: 640 });
+    } else if (cueType === "shatter") {
+      addNoiseBurst({ start: t0, dur: 0.28, fStart: 3200, fEnd: 880, type: "highpass", Q: 1.0, peak: 0.14 });
+      [1174, 1568, 1975, 2349].forEach((f, idx) => {
+        addTone({ start: t0 + idx * 0.035, dur: 0.35, fStart: f, fEnd: f * 0.92, wave: "sine", peak: 0.06, cutoff: 3200 });
+      });
+      addTone({ start: t0, dur: 0.4, fStart: 240, fEnd: 82, wave: "sine", peak: 0.16, cutoff: 600 });
+    } else if (cueType === "door_slam") {
+      addTone({ start: t0, dur: 0.30, fStart: 130, fEnd: 36, wave: "sine", peak: 0.26, cutoff: 360 });
+      addNoiseBurst({ start: t0, dur: 0.18, fStart: 640, fEnd: 140, type: "lowpass", Q: 1.0, peak: 0.22 });
+    } else if (cueType === "seal") {
+      addTone({ start: t0, dur: 0.9, fStart: 293.66, fEnd: 293.66, wave: "sine", peak: 0.11, cutoff: 1100 });
+      addTone({ start: t0 + 0.06, dur: 0.85, fStart: 440, fEnd: 440, wave: "triangle", peak: 0.05, cutoff: 1400 });
+    }
+  }
+
   // ============================================================================
   // SYSTEM PŁYNNEGO WYPISYWANIA TEKSTU (TYPEWRITER) ZSYNCHRONIZOWANY Z GŁOSEM
   // ============================================================================
@@ -608,8 +736,9 @@
       return;
     }
 
-    // 2. Pełnoekranowa scena konsekwencji (CG)
+    // 2. Pełnoekranowa scena konsekwencji (CG) — krótkie opóźnienie, by wejście animacji wybrzmiało
     if (cutsceneOpen) {
+      if (cutsceneAnim.active && cutsceneAnim.t < 0.45) return;
       if (typeState.cutsceneShown < typeState.cutsceneFull.length) {
         typeState.cutsceneAcc += dt * 58;
         const add = Math.floor(typeState.cutsceneAcc);
@@ -778,7 +907,7 @@
     hunter: {
       type: "walk8",
       src: `${ASSETS_ROOT}/mysliwy/spritesheet_walk_8dir.png`,
-      icon: `${ASSETS_ROOT}/mysliwy/walk_down_left/frame_02.png`,
+      icon: `${ASSETS_ROOT}/mysliwy/base.png`,
       fw: 64,
       fh: 74,
       frames: 4,
@@ -823,6 +952,75 @@
       bottomPad: 4,
       isHop: true,
       bobSplitY: 54
+    },
+    malgosia: {
+      type: "walk8",
+      src: `${ASSETS_ROOT}/malgosia/spritesheet_walk_8dir.png`,
+      icon: `${ASSETS_ROOT}/malgosia/base.png`,
+      fw: 40,
+      fh: 62,
+      frames: 4,
+      fps: 7,
+      idleFrame: 1,
+      bottomPad: 2,
+      bobSplitY: 52
+    },
+    jas: {
+      type: "walk8",
+      src: `${ASSETS_ROOT}/jas/spritesheet_walk_8dir.png`,
+      icon: `${ASSETS_ROOT}/jas/base.png`,
+      fw: 40,
+      fh: 62,
+      frames: 4,
+      fps: 7,
+      idleFrame: 1,
+      bottomPad: 2,
+      bobSplitY: 52
+    },
+    bliznieta: {
+      type: "idle",
+      src: `${ASSETS_ROOT}/bliznieta/spritesheet_idle.png`,
+      icon: `${ASSETS_ROOT}/bliznieta/base.png`,
+      fw: 80,
+      fh: 78,
+      frames: 4,
+      fps: 4,
+      bottomPad: 3
+    },
+    drwal: {
+      type: "walk8",
+      src: `${ASSETS_ROOT}/drwal/spritesheet_walk_8dir.png`,
+      icon: `${ASSETS_ROOT}/drwal/base.png`,
+      fw: 64,
+      fh: 74,
+      frames: 4,
+      fps: 6,
+      idleFrame: 1,
+      bottomPad: 2,
+      bobSplitY: 62
+    },
+    kruk: {
+      type: "walk8",
+      src: `${ASSETS_ROOT}/kruk/spritesheet_walk_8dir.png`,
+      icon: `${ASSETS_ROOT}/kruk/base.png`,
+      fw: 52,
+      fh: 52,
+      frames: 4,
+      fps: 7,
+      idleFrame: 0,
+      bottomPad: 3,
+      isHop: true,
+      bobSplitY: 42
+    },
+    czarownica: {
+      type: "idle",
+      src: `${ASSETS_ROOT}/czarownica/spritesheet_idle.png`,
+      icon: `${ASSETS_ROOT}/czarownica/base.png`,
+      fw: 58,
+      fh: 74,
+      frames: 4,
+      fps: 4,
+      bottomPad: 3
     }
   };
 
@@ -936,7 +1134,9 @@
 
   const globalState = {
     completedRedRidingHood: false,
-    orbs: [], // { color: "gold"|"crimson"|"blue", name: string }
+    completedHanselGretel: false,
+    lastBookCompleted: null, // "red" | "hansel"
+    orbs: [], // { bookId: "red"|"hansel", color: "gold"|"crimson"|"blue", name: string }
     permanentWolf: false, // Jeśli oswojony Wilk przeżył, zostaje na stałe
     isCrippled: false, // Efekt "Kulawy" po kolaboracji z Myśliwym
     kapturekDevourer: false, // Czy Kapturek przywdziała futro Wilka (echo w Lochu)
@@ -946,7 +1146,10 @@
     souvenirs: [], // Pamiątki do poświęcenia przy Biurku
     lastEndingType: null, // "original" | "evil" | "truth"
     lastEndingKey: null,
-    lastEndingSummary: ""
+    lastEndingSummary: "",
+    lastBook2EndingType: null,
+    lastBook2EndingKey: null,
+    lastBook2SweetsEaten: 0
   };
 
   const keys = {};
@@ -962,6 +1165,11 @@
     }
 
     if (cutsceneOpen) {
+      if (k === "r") {
+        e.preventDefault();
+        replayCutsceneAnimation();
+        return;
+      }
       if (k === " " || k === "enter" || k === "e" || k === "escape") {
         e.preventDefault();
         if (k !== "escape" && typeState.cutsceneShown < typeState.cutsceneFull.length) {
@@ -1036,6 +1244,7 @@
       e.preventDefault();
       if (scene === "library") triggerLibraryInteraction();
       else if (scene === "forest") triggerForestInteraction();
+      else if (scene === "book2" && book2Module) book2Module.triggerInteraction();
     }
   });
 
@@ -1094,6 +1303,16 @@
       orbGold: `${ITEMS_ROOT}/kula_zlota.png`,
       orbCrimson: `${ITEMS_ROOT}/kula_karmazynowa.png`,
       orbBlue: `${ITEMS_ROOT}/kula_blekitna.png`,
+      // Przedmioty i pamiątki Księgi II (Jaś i Małgosia)
+      okruchKosci: `${ITEMS_ROOT}/okruch_kosci.png`,
+      piernikPokusy: `${ITEMS_ROOT}/piernik_pokusy.png`,
+      siekieraDrwala: `${ITEMS_ROOT}/siekiera_drwala.png`,
+      kluczDoPieca: `${ITEMS_ROOT}/klucz_do_pieca.png`,
+      zlotyOkruch: `${ITEMS_ROOT}/zloty_okruch.png`,
+      widelecBlizniat: `${ITEMS_ROOT}/widelec_blizniat.png`,
+      popiolCzarownicy: `${ITEMS_ROOT}/popiol_czarownicy.png`,
+      zabJasia: `${ITEMS_ROOT}/zab_jasia.png`,
+      znakDrwala: `${ITEMS_ROOT}/znak_drwala.png`,
 
       // Księga baśni (do licznika w Bibliotece)
       book: createIconDataUrl((px) => {
@@ -1162,6 +1381,11 @@
     if (n.includes("wstąż") || n.includes("wstaz")) return itemIcons.ribbon;
     if (n.includes("nabój") || n.includes("naboj")) return itemIcons.bullet;
     if (n.includes("okular")) return itemIcons.glasses;
+    if (n.includes("okruch")) return itemIcons.zlotyOkruch;
+    if (n.includes("widelec")) return itemIcons.widelecBlizniat;
+    if (n.includes("popiół") || n.includes("popiol")) return itemIcons.popiolCzarownicy;
+    if (n.includes("ząb") || n.includes("zab")) return itemIcons.zabJasia;
+    if (n.includes("drwal") || n.includes("znak")) return itemIcons.znakDrwala;
     return itemIcons.book;
   }
 
@@ -1307,6 +1531,12 @@
     if (s.includes("kapturek")) return { border: "#d45566", name: "#f58997", bg: "#21141d" };
     if (s.includes("babci")) return { border: "#e0b563", name: "#f7d48b", bg: "#1f1824" };
     if (s.includes("patrik") || s.includes("zając")) return { border: "#8ca894", name: "#c2dfc9", bg: "#151f1b" };
+    if (s.includes("małgos")) return { border: "#d4556e", name: "#ff9eb0", bg: "#21131b" };
+    if (s.includes("jaś") || s.includes("jasi")) return { border: "#9e9078", name: "#e0d2b8", bg: "#1b1817" };
+    if (s.includes("bliźni")) return { border: "#d9324d", name: "#ff8c9e", bg: "#240f17" };
+    if (s.includes("drwal")) return { border: "#b8764d", name: "#ebb288", bg: "#1c1512" };
+    if (s.includes("kruk")) return { border: "#7d90b3", name: "#c2d6fa", bg: "#121721" };
+    if (s.includes("czarown")) return { border: "#55b5e6", name: "#a8e4ff", bg: "#101b24" };
     if (s === "ty") return { border: "#8e9ed6", name: "#c4d0fa", bg: "#15172b" };
     if (s.includes("ekwipunek")) return { border: "#6cb874", name: "#a5e8ac", bg: "#132117" };
     return { border: "#917cb5", name: "#e6c98a", bg: "#171324" };
@@ -1435,6 +1665,11 @@
     if (rightPortrait === "wolf" || nameL.includes("wilk")) return "wolf";
     if (rightPortrait === "kapturek" || nameL.includes("kapturek")) return "kapturek";
     if (rightPortrait === "grandma" || nameL.includes("babci")) return "grandma";
+    if (rightPortrait === "malgosia" || nameL.includes("małgos")) return "malgosia";
+    if (rightPortrait === "jas" || nameL.includes("jaś")) return "jas";
+    if (rightPortrait === "bliznieta" || nameL.includes("bliźni")) return "bliznieta";
+    if (rightPortrait === "drwal" || nameL.includes("drwal")) return "drwal";
+    if (rightPortrait === "czarownica" || nameL.includes("czarown")) return "czarownica";
     if (titleL.includes("biurko")) return "desk";
     if (titleL.includes("księga")) return "book";
     return "default";
@@ -1716,117 +1951,41 @@
   });
 
   // ============================================================================
-  // PEŁNOEKRANOWE SCENY KONSEKWENCJI I ZAKOŃCZEŃ (CG)
-  // Automatycznie ładują ../assets/scenes/<sceneId>.png, a do czasu ich dodania
-  // wyświetlają dedykowaną, gotycką ilustrację pixel-art jako podgląd.
+  // KINOWY SILNIK ANIMACJI CZYNNOŚCI I ZAKOŃCZEŃ (delegowany do cutscene_animations.js)
   // ============================================================================
-  function renderFallbackCutsceneArt(sceneId, tone = "crimson") {
-    const g = cutsceneCanvas.getContext("2d");
-    const w = cutsceneCanvas.width;
-    const h = cutsceneCanvas.height;
-    g.imageSmoothingEnabled = false;
-    const px = (x, y, rw, rh, col) => {
-      g.fillStyle = col;
-      g.fillRect(Math.round(x), Math.round(y), Math.round(rw), Math.round(rh));
-    };
+  const cutsceneEngine = window.CutsceneAnimations.createCutsceneEngine({
+    drawAvatar,
+    drawPixelHalo,
+    drawGroundShadow,
+    playCue: playCutsceneCue,
+    getContextInfo: () => ({
+      permanentWolf: Boolean(globalState.permanentWolf),
+      devourer: Boolean(forestState && forestState.kapturekState === "devourer")
+    }),
+    DIR_ROW
+  });
+  const cutsceneAnim = cutsceneEngine.state;
 
-    // Baza tła zależna od tonu sceny
-    const bgTop = tone === "gold" ? "#17111c" : tone === "blue" ? "#0a1321" : "#170911";
-    const bgMid = tone === "gold" ? "#291c26" : tone === "blue" ? "#13243b" : "#2b0d19";
-    const moonCol = tone === "gold" ? "#f5d78c" : tone === "blue" ? "#9edbf7" : "#d94356";
-
-    px(0, 0, w, h, bgTop);
-    px(0, 70, w, 170, bgMid);
-    px(0, 215, w, 145, "#0d0912");
-
-    // Księżyc i poświata za pniami drzew
-    drawPixelHalo(g, 320, 108, 92, tone === "crimson" ? "rgba(217, 67, 86, 0.14)" : tone === "blue" ? "rgba(105, 198, 240, 0.14)" : "rgba(240, 200, 105, 0.14)");
-    drawPixelHalo(g, 320, 108, 44, moonCol);
-
-    // Sylwetki martwych drzew w tle
-    const treeXs = [36, 92, 152, 210, 428, 488, 548, 602];
-    for (let i = 0; i < treeXs.length; i++) {
-      const tx = treeXs[i];
-      const tw = 16 + (i % 3) * 6;
-      px(tx, 0, tw, 240, "#09060e");
-      px(tx - 18, 20 + (i % 3) * 18, tw + 36, 26, "#0b0812");
-      px(tx - 10, 56 + (i % 2) * 20, tw + 24, 14, "#0d0914");
-    }
-
-    // Dedykowana kompozycja dla każdej sceny konsekwencji
-    if (sceneId === "kapturek_futro_wilka" || sceneId === "ending_kapturek_karmazyn_pozeraczka") {
-      // Kałuża krwi i porzucone resztki wilczego cienia na ziemi
-      drawPixelHalo(g, 320, 224, 110, "rgba(156, 24, 42, 0.25)");
-      px(210, 218, 220, 14, "#3b0b15");
-      px(248, 222, 140, 8, "#6e1324");
-      // Sylwetka Czerwonego Kapturka w zarzuconym wilczym futrze (centralna kompozycja)
-      drawAvatar(g, "kapturek", 320, 222, 2.6, { dirRow: DIR_ROW.down, frameIdx: 1 });
-      // Wilcze futro i łeb zarzucone na ramiona Kapturka
-      px(286, 108, 68, 28, "#3e3c47");
-      px(292, 102, 56, 18, "#585566");
-      px(282, 128, 18, 48, "#474452");
-      px(340, 128, 18, 48, "#474452");
-      // Wilcze uszy nad czerwonym kapturem + żarzące oczy w cieniu
-      px(294, 92, 10, 14, "#3e3c47");
-      px(336, 92, 10, 14, "#3e3c47");
-      px(308, 114, 5, 3, "#ff5c72");
-      px(327, 114, 5, 3, "#ff5c72");
-      // Krwawe krople na białej sukience i futrze
-      px(302, 146, 6, 10, "#b81f36");
-      px(328, 154, 8, 12, "#99172b");
-      px(296, 178, 10, 6, "#851324");
-      // Opadające szkarłatne płatki / iskry
-      for (let i = 0; i < 18; i++) {
-        px(160 + ((i * 53) % 320), 40 + ((i * 37) % 165), 4, 3, i % 2 === 0 ? "#d93b50" : "#f07a88");
-      }
-    } else if (sceneId === "wilk_rozszarpuje_kapturka") {
-      px(210, 212, 220, 18, "#450d17");
-      px(250, 216, 140, 10, "#7a1628");
-      // Porzucony czerwony kaptur i koszyk na ziemi
-      px(244, 200, 38, 16, "#b8283c");
-      px(252, 196, 22, 8, "#d94356");
-      px(296, 198, 26, 18, "#8c6139");
-      px(300, 194, 18, 6, "#c4945e");
-      // Górujący Wilk nad rozdartym szkarłatem
-      drawAvatar(g, "wolf", 374, 216, 2.2, { dirRow: DIR_ROW.down_left, frameIdx: 0 });
-    } else if (sceneId === "poswiecenie_patrika") {
-      // Miękkie światło polany i krwawy pakt z Wilkiem
-      drawPixelHalo(g, 320, 206, 96, "rgba(180, 48, 64, 0.16)");
-      px(278, 210, 84, 10, "#4f131f");
-      drawAvatar(g, "playerProlog", 232, 218, 2.1, { phase: 0 });
-      drawAvatar(g, "wolf", 392, 216, 2.15, { dirRow: DIR_ROW.left, frameIdx: 0 });
-      // Kilka szarych kępek futerka unoszących się w powietrzu
-      for (let i = 0; i < 12; i++) {
-        px(280 + ((i * 29) % 90), 150 + ((i * 19) % 55), 4, 3, "#cfd4de");
-      }
-    } else if (sceneId === "zdemaskowanie_mysliwego" || sceneId === "ending_kapturek_blekit_prawda") {
-      // Chłodne błękitne światło prawdy i pękający Żółty Znak
-      drawPixelHalo(g, 320, 144, 78, "rgba(77, 184, 232, 0.2)");
-      // Subtelny pęknięty symbol Żółtego Znaku w niebie
-      px(318, 70, 4, 52, "rgba(240, 204, 102, 0.45)");
-      px(300, 86, 40, 4, "rgba(240, 204, 102, 0.45)");
-      px(306, 108, 28, 4, "rgba(240, 204, 102, 0.35)");
-      drawAvatar(g, "playerProlog", 230, 220, 2.1, { phase: 0 });
-      drawAvatar(g, "hunter", 412, 220, 2.0, { dirRow: DIR_ROW.down_left, frameIdx: 1 });
-      drawAvatar(g, "wolf", 316, 224, 1.85, { dirRow: DIR_ROW.right, frameIdx: 0 });
-    } else if (sceneId === "ending_kapturek_karmazyn_rzez") {
-      // Łuna ognia za lasem i piętno Kulawego
-      drawPixelHalo(g, 320, 190, 150, "rgba(204, 48, 56, 0.26)");
-      px(170, 210, 300, 16, "#4d0e19");
-      drawAvatar(g, "hunter", 380, 218, 2.15, { dirRow: DIR_ROW.down_left, frameIdx: 1 });
-      drawAvatar(g, "playerProlog", 252, 222, 2.1, { phase: 0 });
-      for (let i = 0; i < 28; i++) {
-        px(120 + ((i * 47) % 400), 60 + ((i * 29) % 150), 3, 3, i % 2 === 0 ? "#ff9152" : "#ff5266");
-      }
-    } else {
-      // Domyślna scena Chatki Babci / Złotej Legendy / Wolności Wilka
-      g.drawImage(grandmaCottageCanvas, 202, 22, 236, 224);
-      drawAvatar(g, "grandma", 268, 224, 1.85, { phase: 0.2 });
-      drawAvatar(g, "kapturek", 374, 224, 1.95, { dirRow: DIR_ROW.down_left, frameIdx: 1 });
-    }
+  function startCutsceneAnimation(sceneId, tone = "crimson", variant = "") {
+    cutsceneEngine.start(sceneId, tone, variant);
   }
 
-  function openSceneCutscene({ sceneId, badge = "KONSEKWENCJA", title, caption, tone = "crimson", onContinue = null }) {
+  function replayCutsceneAnimation() {
+    if (!cutsceneOpen) return;
+    cutsceneEngine.replay();
+  }
+
+  function updateCutsceneAnimation(dt) {
+    if (!cutsceneOpen) return;
+    cutsceneEngine.update(dt);
+  }
+
+  function renderAnimatedCutscene() {
+    if (!cutsceneOpen) return;
+    cutsceneEngine.render(cutsceneCanvas);
+  }
+
+  function openSceneCutscene({ sceneId, badge = "KONSEKWENCJA", title, caption, tone = "crimson", variant = "", onContinue = null }) {
     cutsceneOpen = true;
     cutsceneOnContinue = onContinue;
     activeBubble = null;
@@ -1838,7 +1997,7 @@
     cutsceneBadgeEl.textContent = badge;
     cutsceneTitleEl.textContent = title;
     cutsceneCaptionEl.textContent = "";
-    cutsceneAssetHintEl.textContent = "";
+    cutsceneAssetHintEl.textContent = "Naciśnij [R], aby powtórzyć animację";
 
     typeState.cutsceneFull = caption || "";
     typeState.cutsceneShown = 0;
@@ -1846,25 +2005,10 @@
     typeState.cutsceneVoice = "narrator";
     typeState.cutsceneStepCounter = 0;
 
-    // Najpierw przygotuj fallback pixel-art, a równolegle sprawdź, czy istnieje dedykowany plik PNG
-    renderFallbackCutsceneArt(sceneId, tone);
     cutsceneCanvas.classList.remove("hidden");
     cutsceneImg.classList.add("hidden");
-
-    const imgPath = `${ASSETS_ROOT}/scenes/${sceneId}.png`;
-    cutsceneImg.onload = () => {
-      if (!cutsceneOpen) return;
-      cutsceneImg.classList.remove("hidden");
-      cutsceneCanvas.classList.add("hidden");
-      cutsceneAssetHintEl.textContent = "";
-    };
-    cutsceneImg.onerror = () => {
-      if (!cutsceneOpen) return;
-      cutsceneImg.classList.add("hidden");
-      cutsceneCanvas.classList.remove("hidden");
-      cutsceneAssetHintEl.textContent = `Podgląd tymczasowy — docelowa grafika: assets/scenes/${sceneId}.png`;
-    };
-    cutsceneImg.src = imgPath;
+    startCutsceneAnimation(sceneId, tone, variant);
+    renderAnimatedCutscene();
 
     cutsceneEl.classList.remove("hidden");
   }
@@ -1873,6 +2017,7 @@
     if (!cutsceneOpen) return;
     const cb = cutsceneOnContinue;
     cutsceneOpen = false;
+    cutsceneEngine.stop();
     cutsceneOnContinue = null;
     typeState.cutsceneFull = "";
     typeState.cutsceneShown = 0;
@@ -1882,6 +2027,12 @@
     } else if (!modalOpen && scene !== "prologue") {
       controlsHintEl.classList.remove("hidden");
     }
+  }
+
+  if (cutsceneReplayBtn) {
+    cutsceneReplayBtn.addEventListener("click", () => {
+      replayCutsceneAnimation();
+    });
   }
 
   cutsceneContinueBtn.addEventListener("click", () => {
@@ -2494,6 +2645,10 @@
   function getPlayerSpeed() {
     let spd = player.baseSpeed + globalState.speedBonus;
     if (globalState.isCrippled) spd = Math.max(95, Math.round(spd * 0.55));
+    if (scene === "book2" && book2Module) {
+      const mod = book2Module.getSpeedModifier();
+      spd = Math.max(80, Math.round((spd + mod.add) * mod.mult));
+    }
     return spd;
   }
 
@@ -2585,7 +2740,11 @@
       color: "#7d4b24",
       accent: "#e8be84",
       discovered: false,
-      whisper: "Grzech: Nieumiarkowanie. Z okładki kapie gęsta, czarna melasa, a spomiędzy kart słychać mokre mlaskanie bliźniąt, które pożarły własną czarownicę. Pieczęć nie puszcza."
+      description:
+        "Z otwartej okładki sączy się ciepła, czarna melasa, a między pożółkłymi kartkami sypie się biały pył kości i słodki zapach pieczonego piernika. Pieczęć puściła — druga skaza czeka na dokończenie.\n\n" +
+        "Grzech: NIEUMIARKOWANIE (Głód i Przesyt).\n" +
+        "Wewnątrz czekają lepkie Bagna Melasy, Las Wybielonych Kości, wędrujący Drwal z zakrwawioną siekierą, płochliwy Kruk Okruchów, Duch Spalonej Czarownicy, zwabiająca Małgosia, Jaś przy Klatce i monumentalna Katedra z Piernika.",
+      whisper: "Grzech: Nieumiarkowanie. Z okładki kapie gęsta, czarna melasa, a spomiędzy kart słychać mokre mlaskanie bliźniąt, które pożarły własną czarownicę. Pieczęć puści dopiero po ukończeniu Księgi I."
     },
     {
       id: "cinderella",
@@ -2802,95 +2961,155 @@
     });
   }
 
+  function isBookActive(b) {
+    if (b.id === "red") return true;
+    if (b.id === "hansel") return Boolean(globalState.completedRedRidingHood);
+    return Boolean(b.active);
+  }
+
   function openPostTaleFoolConversation() {
-    let endingNote = "";
-    if (globalState.lastEndingKey === "pozeraczka") {
-      endingNote =
-        "Ach... pozwoliłeś jej przywdziać skórę bestii i wejść na próg chatki. Jakież to szczere. Karmazynowa Kula aż drży od głodu — a w lochu pod nami coś już drapie w kamień.";
-    } else if (globalState.lastEndingType === "truth") {
-      endingNote =
-        "Przebiłeś papierową maskę lasu i wyciągnąłeś na światło dnia prawdziwego rzeźnika. Błękitna Kula Prawdy jest zimna jak lód — i nieco zbyt dociekliwa jak na mój gust.";
-    } else if (globalState.lastEndingType === "evil") {
-      endingNote =
-        "Krew wsiąkła w karty szybciej, niż się spodziewałem. Karmazynowa Kula Zdrady ciąży w dłoni jak ołów — a piętno lasu zostało w twoim ciele.";
+    const hasBook2 = Boolean(globalState.completedHanselGretel);
+    const blueOrbsCount = globalState.orbs.filter((o) => o.color === "blue").length;
+
+    let openingLine = "";
+    if (hasBook2 && globalState.lastBookCompleted === "hansel") {
+      if (globalState.lastBook2EndingKey === "pelna_prawda_jas" || globalState.lastBook2EndingKey === "zgaszony_piec") {
+        openingLine =
+          "Zgaszony piec... i rozbity znak nad Katedrą z Piernika. " +
+          (blueOrbsCount >= 2
+            ? "Dwie Błękitne Kule Prawdy. Zaczynasz czytać między wierszami szybciej niż poprzedni aktorzy — uważaj, Wędrowcze, bo autor tej sztuki nie lubi, gdy ktoś poprawia jego rękopis."
+            : "Błękitna Kula Przesytu chłodzi mi dłonie. Niewielu potrafi odmówić słodyczy, gdy głód ściska gardło.");
+      } else if (globalState.lastBook2EndingKey === "korona_glodu") {
+        openingLine =
+          "Ach, Korona Głodu! Zrośnięte Bliźnięta z Piernika urosły do samej kopuły, a ty wyniosłeś z ich uczty ciepłą Karmazynową Kulę." +
+          (globalState.lastBook2SweetsEaten >= 2
+            ? " A po kącikach twoich ust wciąż widać okruchy Pierników Pokusy. Czyż Nieumiarkowanie nie smakuje znajomo?"
+            : " Nikt nie wychodzi z bagien melasy z czystymi rękami.");
+      } else if (globalState.lastBook2EndingKey === "pakt_drwala") {
+        openingLine =
+          "Pakt Siekiery z własnym ojcem dzieci. Brutalne, szybkie i tak bardzo ludzkie — zamiast leczyć głód, odrąbałeś głowę. Karmazynowa Kula aż paruje od krwi na lukrze.";
+      } else {
+        openingLine =
+          "Złota Kula Popiołu. Wepchnąłeś głód z powrotem do pieca i zatrzasnąłeś żelazne drzwiczki, ratując klasyczny morał. Świat lubi bajki, w których potwory płoną za zamkniętymi drzwiami.";
+      }
+      openingLine +=
+        "\n\nDwa z siedmiu grzechów zostały zamknięte: Nieczystość i Nieumiarkowanie. Za północnym regałem powoli stygnie już popiół Księgi III — Kopciuszka i grzechu Chciwości.";
     } else {
-      endingNote =
-        "Złota Kula Legendy. Ocaliłeś pozór dawnej opowieści, choć oboje wiemy, ile kosztowało utrzymanie tej maski. Publiczność byłaby wzruszona.";
+      let endingNote = "";
+      if (globalState.lastEndingKey === "pozeraczka") {
+        endingNote =
+          "Ach... pozwoliłeś jej przywdziać skórę bestii i wejść na próg chatki. Jakież to szczere. Karmazynowa Kula aż drży od głodu — a w lochu pod nami coś już drapie w kamień.";
+      } else if (globalState.lastEndingType === "truth") {
+        endingNote =
+          "Przebiłeś papierową maskę lasu i wyciągnąłeś na światło dnia prawdziwego rzeźnika. Błękitna Kula Prawdy jest zimna jak lód — i nieco zbyt dociekliwa jak na mój gust.";
+      } else if (globalState.lastEndingType === "evil") {
+        endingNote =
+          "Krew wsiąkła w karty szybciej, niż się spodziewałem. Karmazynowa Kula Zdrady ciąży w dłoni jak ołów — a piętno lasu zostało w twoim ciele.";
+      } else {
+        endingNote =
+          "Złota Kula Legendy. Ocaliłeś pozór dawnej opowieści, choć oboje wiemy, ile kosztowało utrzymanie tej maski. Publiczność byłaby wzruszona.";
+      }
+      const wolfLine = globalState.permanentWolf
+        ? "\n\nA ten szary cień u twojej nogi? Wilk rzadko wybacza ręce, która go karmiła krwią zająca. Zabierz go w następną księgę — jego nos wyczuje prawdę tam, gdzie oczy widzą tylko cukier."
+        : "";
+      openingLine =
+        `${endingNote}${wolfLine}\n\nPierwszy z siedmiu grzechów został zapisany: Nieczystość. Słyszysz to mokre syczenie z Północnej Galerii Skrzydła Zachodniego? Pieczęć Księgi II — „Jaś i Małgosia” — właśnie puściła.`;
     }
 
-    const wolfLine = globalState.permanentWolf
-      ? "\n\nA ten szary cień u twojej nogi? Wilk rzadko wybacza ręce, która go karmiła krwią zająca. Zabierz go w kolejne księgi — w następnym lesie głód będzie jeszcze większy."
-      : "";
+    const choices = [
+      {
+        label: "„W księgach znów widziałem ten sam, żółty znak. Czym on właściwie jest?”",
+        style: "truth",
+        onClick: () => {
+          if (globalState.insight < 2 || (hasBook2 && globalState.insight < 4)) globalState.insight++;
+          updateHud();
+          openModal({
+            title: "Rozmowa z Głupcem — Żółty Znak",
+            rightPortrait: "foolProlog",
+            rightName: "Głupiec",
+            body:
+              (hasBook2 && blueOrbsCount >= 2
+                ? "Na sekundę świece w całej Nawię Głównej przygasają, a pod kapturem błazna majaczy pusta, złocista bezdeń bez twarzy. Zaraz potem Głupiec znów się kłania z dworskim uśmiechem.\n\n" +
+                  "„Zbyt uważnie badasz podpisy na marginesach, Wędrowcze. Ten znak należy do sztuki starszej niż ta Biblioteka — sztuki, której ostatni akt dopiero piszesz własnymi krokami.”"
+                : "Uśmiech Głupca na ułamek sekundy zastyga. W jego dłoni biała róża traci jeden płatek, który rozpada się w popiół, zanim dotknie podłogi.\n\n" +
+                  "„Stara sygnatura wydawcy, Wędrowcze. Niektóre sztuki mają autora, który nie lubi, gdy aktorzy czytają przypisy na marginesach. Skup się na swojej roli.”"),
+            choices: [{ label: "Zapamiętaj jego reakcję", onClick: closeModal }]
+          });
+        }
+      },
+      {
+        label: "„Dlaczego zawsze trzymasz w dłoni tę białą różę?”",
+        style: "truth",
+        onClick: () =>
+          openModal({
+            title: "Rozmowa z Głupcem — Biała Róża",
+            rightPortrait: "foolProlog",
+            rightName: "Głupiec",
+            body:
+              "Głupiec obraca łodygę w chudych palcach. Płatki są nienaturalnie chłodne i nie więdną mimo zgnilizny całej Biblioteki.\n\n" +
+              "„Każdy Arkan Zero nosi ze sobą jedną rzecz bez skazy — wspomnienie chwili przed pierwszym grzechem. Gdybyś kiedyś położył ją na wszystkich siedmiu księgach naraz... ale skąd, po co palić tak piękną kronikę?”",
+            choices: [{ label: "Zapamiętaj wzmiankę o Białej Róży", onClick: closeModal }]
+          })
+      },
+      {
+        label: "„Czuję, że te księgi przypominają coś z mojego dawnego życia...”",
+        style: "truth",
+        onClick: () =>
+          openModal({
+            title: "Rozmowa z Głupcem — Echa Pamięci",
+            rightPortrait: "foolProlog",
+            rightName: "Głupiec",
+            body:
+              (globalState.corruption >= 3
+                ? "Głupiec śmieje się cicho, wskazując ciemną smugę Skazy na twoim płaszczu.\n\n" +
+                  "„Nie dziwię się. Człowiek o tak ciężkim atramentowym śladzie zawsze rozpoznaje własne odbicie w krwi i głodzie. Im więcej grzechów połkniesz, tym szybciej przypomnisz sobie, dlaczego tu umarłeś.”"
+                : "Głupiec przechyla głowę w milczeniu. Przez chwilę słyszysz w oddali cichy trzask płonącego drewna.\n\n" +
+                  "„Ludzie zawsze widzą swoje twarze w cudzych baśniach, Wędrowcze. Obsesja, Głód, Chciwość... to tylko lustra z papieru. Albo spowiedź, której nie zdążyłeś dokończyć za życia.”"),
+            choices: [{ label: "Zakończ rozmowę", onClick: closeModal }]
+          })
+      },
+      {
+        label: hasBook2
+          ? "„Co czeka za pieczęcią Księgi III i pozostałych tomów?”"
+          : "„Czego mam się spodziewać w Księdze II — Jaś i Małgosia?”",
+        onClick: () =>
+          openModal({
+            title: hasBook2 ? "Rozmowa z Głupcem — Kolejne Akty" : "Rozmowa z Głupcem — Drugi Grzech",
+            rightPortrait: "foolProlog",
+            rightName: "Głupiec",
+            body: hasBook2
+              ? "„Dwie Kule to dopiero preludium. Za nimi śpią jeszcze: Chciwość Kopciuszka w popiele spalonego zamku, Zazdrość luster Śnieżki, stuletni Gniew Śpiącej Królewny, Apatia dworu Bestii i Pycha na południowym ołtarzu.\n\n" +
+                "Każda kolejna księga będzie pamiętała rany i towarzyszy z poprzednich.”"
+              : "„Idź do Północnej Galerii Skrzydła Zachodniego — okładka już ocieka melasą. W tamtym lesie nie ufaj słodyczy na mchu ani łzom dzieci. Głód potrafi skleić dwie dusze w jedno ciało.\n\n" +
+                "A jeśli szukasz prawdy zamiast popiołu — poszukaj tej, która spłonęła jako pierwsza.”",
+            choices: [{ label: "Zakończ rozmowę", onClick: closeModal }]
+          })
+      },
+      {
+        label: "„Opowiedz mi o Biurku Poświęcenia.”",
+        onClick: () =>
+          openModal({
+            title: "Rozmowa z Głupcem — Waga Ofiary",
+            rightPortrait: "foolProlog",
+            rightName: "Głupiec",
+            body:
+              "„Waga obok mnie bierze to, co wyniosłeś z baśni — futerko, kieł, zdartą skórę, złoty okruch, popiół czy zakrwawiony widelec — i zamienia cudzą pamięć w lekkość twojego kroku.\n\n" +
+              "Nic w tej Bibliotece nie znika. Wszystko tylko zmienia formę.”",
+            choices: [{ label: "Zakończ rozmowę", onClick: closeModal }]
+          })
+      },
+      {
+        label: "Odejdź bez słowa",
+        onClick: closeModal
+      }
+    ];
 
     openModal({
-      title: "Rozmowa z Głupcem",
+      title: hasBook2 ? "Rozmowa z Głupcem — Dwie Pieczęcie" : "Rozmowa z Głupcem",
       rightPortrait: "foolProlog",
       rightName: "Głupiec",
-      body:
-        `„${endingNote}${wolfLine}\n\nPierwszy z siedmiu grzechów został zapisany: Nieczystość. Zostało jeszcze sześć pustych aktów.”`,
-      choices: [
-        {
-          label: "„W lesie widziałem dziwny, żółty znak. Co on znaczy?”",
-          style: "truth",
-          onClick: () => {
-            if (globalState.insight < 2) globalState.insight++;
-            updateHud();
-            openModal({
-              title: "Rozmowa z Głupcem — Żółty Znak",
-              rightPortrait: "foolProlog",
-              rightName: "Głupiec",
-              body:
-                "Uśmiech Głupca na ułamek sekundy zastyga. W jego dłoni biała róża traci jeden płatek, który rozpada się w popiół, zanim dotknie podłogi.\n\n" +
-                "„Stara sygnatura wydawcy, Wędrowcze. Niektóre sztuki mają autora, który nie lubi, gdy aktorzy czytają przypisy na marginesach. Skup się na swojej roli.”",
-              choices: [{ label: "Zapamiętaj jego reakcję", onClick: closeModal }]
-            });
-          }
-        },
-        {
-          label: "„Co się stało z moją duszą i kiedy otworzą się pozostałe księgi?”",
-          onClick: () =>
-            openModal({
-              title: "Rozmowa z Głupcem — Siedem Skaz",
-              rightPortrait: "foolProlog",
-              rightName: "Głupiec",
-              body:
-                "„Jedna Kula to zaledwie pierwszy oddech. W tych regałach śpią jeszcze: Głód, Chciwość, Zazdrość, Gniew, Apatia i Pycha na południowym ołtarzu.\n\n" +
-                "Gdy wszystkie sześć pęknie jak ta pierwsza, złożę twoją opowieść w całość... i przypomnisz sobie, dlaczego tu trafiłeś.”",
-              choices: [{ label: "Zakończ rozmowę", onClick: closeModal }]
-            })
-        },
-        {
-          label: "„Po co pod tą podłogą znajdują się lochy?”",
-          style: "crimson",
-          onClick: () =>
-            openModal({
-              title: "Rozmowa z Głupcem — Podziemia",
-              rightPortrait: "foolProlog",
-              rightName: "Głupiec",
-              body:
-                "„Nie każdy bohater zasługuje na szybką śmierć. Niektóre złamane dusze wolą zostać za kratą — tam szepczą sekrety, których nie wyznałyby w świetle dnia.\n\n" +
-                "Ale uważaj, kogo trzymasz w sąsiednich celach. Zazdrość i Chciwość rzadko potrafią dzielić ten sam mrok.”",
-              choices: [{ label: "Zakończ rozmowę", onClick: closeModal }]
-            })
-        },
-        {
-          label: "„Opowiedz mi o Biurku Poświęcenia.”",
-          onClick: () =>
-            openModal({
-              title: "Rozmowa z Głupcem — Waga Ofiary",
-              rightPortrait: "foolProlog",
-              rightName: "Głupiec",
-              body:
-                "„Waga obok mnie bierze to, co wyniosłeś z baśni — futerko, kieł, wstążkę, nabój, a nawet zdartą skórę — i zamienia cudzą pamięć w lekkość twojego kroku.\n\n" +
-                "Nic w tej Bibliotece nie znika. Wszystko tylko zmienia formę.”",
-              choices: [{ label: "Zakończ rozmowę", onClick: closeModal }]
-            })
-        },
-        {
-          label: "Odejdź bez słowa",
-          onClick: closeModal
-        }
-      ]
+      body: `„${openingLine}”`,
+      choices
     });
   }
 
@@ -2927,17 +3146,19 @@
       b.discovered = true;
       updateHud();
 
-      if (b.active) {
+      if (isBookActive(b)) {
+        const isBook2 = b.id === "hansel";
         openModal({
           title: `${b.title}`,
           body: b.description,
           choices: [
             {
-              label: "Otwórz księgę i wejdź w Las Nieczystości",
+              label: isBook2 ? "Otwórz księgę i wejdź w Bagna Melasy" : "Otwórz księgę i wejdź w Las Nieczystości",
               style: "crimson",
               onClick: () => {
                 closeModal();
-                enterForest();
+                if (isBook2) enterBook2Scene();
+                else enterForest();
               }
             },
             { label: "Zamknij okładkę i zostań w Bibliotece", onClick: closeModal }
@@ -3780,8 +4001,9 @@
         draw: () => {
           const bx = Math.round(b.x) - camX;
           const by = Math.round(b.y) - camY;
-          if (b.active) {
-            drawPixelHalo(ctx, bx, by + 2, 42, "rgba(184, 48, 66, 0.16)");
+          if (isBookActive(b)) {
+            const haloCol = b.id === "hansel" ? "rgba(217, 134, 52, 0.20)" : "rgba(184, 48, 66, 0.16)";
+            drawPixelHalo(ctx, bx, by + 2, 42, haloCol);
             drawPixelHalo(ctx, bx, by - 62, 30, "rgba(242, 185, 110, 0.14)");
           }
           rect(bx - 24, by + 2, 48, 12, "rgba(0,0,0,0.44)");
@@ -5274,6 +5496,7 @@
     cutscene = null
   }) {
     globalState.completedRedRidingHood = true;
+    globalState.lastBookCompleted = "red";
     globalState.lastEndingType = route;
     globalState.lastEndingKey = endingKey;
     globalState.lastEndingSummary = summary;
@@ -5284,10 +5507,11 @@
     if (corruptionAdd > 0) globalState.corruption += corruptionAdd;
     if (insightAdd > 0) globalState.insight += insightAdd;
 
-    // Zapisz Kulę (nie duplikujemy identycznej)
-    if (!globalState.orbs.some((o) => o.color === orbColor)) {
-      globalState.orbs.push({ color: orbColor, name: orbLabel });
-    }
+    // Zapisz Kulę per księga (zastępuje poprzednią kulę z Księgi I, ale nie blokuje Kuli z Księgi II!)
+    const existingRedIdx = globalState.orbs.findIndex((o) => o.bookId === "red");
+    const newRedOrb = { bookId: "red", color: orbColor, name: orbLabel };
+    if (existingRedIdx >= 0) globalState.orbs[existingRedIdx] = newRedOrb;
+    else globalState.orbs.push(newRedOrb);
 
     // Dodaj zdobyte Pamiątki do Biurka Poświęcenia
     for (const s of souvenirs) {
@@ -5330,6 +5554,7 @@
         title: cutscene.title || title,
         caption: cutscene.caption || summary,
         tone: cutscene.tone || (orbColor === "gold" ? "gold" : orbColor === "blue" ? "blue" : "crimson"),
+        variant: cutscene.variant || "",
         onContinue: showEndingModal
       });
     } else {
@@ -5561,14 +5786,25 @@
           fs.wolf.active = false;
           activateFollower(fs.followers.wolf, fs.wolf.x, fs.wolf.y, fs.wolf.x < player.x ? 1 : -1, "wolf");
           updateHud();
-          openModal({
-            title: "Wilk — Ujarzmiony Strachem",
-            rightPortrait: "wolf",
-            rightName: "Wilk",
-            body:
-              "Szczęk odwodzonego kurka odbija się echem między pniami. Wilk cofa się o krok, odsłaniając pożółkłe kły; jego grzbiet drży z wściekłości i głodu.\n\n" +
-              "„Żelazo rzeźnika... Pójdę za tobą, skoro mierzysz mi między oczy. Ale strach nie syci żołądka, Wędrowcze. Gdy poczuję zapach czerwieni, nie ręczę ani za nią, ani za siebie.”",
-            choices: [{ label: "Prowadź zastraszonego Wilka", onClick: closeModal }]
+          closeModal();
+          openSceneCutscene({
+            sceneId: "zastraszenie_wilka",
+            badge: "KONSEKWENCJA — STRACH I ŻELAZO",
+            title: "Pod Lufą Myśliwego",
+            caption:
+              "Szczęk odwodzonego kurka i ostrzegawczy błysk lufy rozdzierają ciszę między pniami. Wilk odskakuje w tył z najeżonym grzbietem — zmuszony do uległości, lecz jego ślepia płoną zimną furią.",
+            tone: "crimson",
+            onContinue: () => {
+              openModal({
+                title: "Wilk — Ujarzmiony Strachem",
+                rightPortrait: "wolf",
+                rightName: "Wilk",
+                body:
+                  "Wilk cofa się o krok, odsłaniając pożółkłe kły; jego grzbiet drży z wściekłości i głodu.\n\n" +
+                  "„Żelazo rzeźnika... Pójdę za tobą, skoro mierzysz mi między oczy. Ale strach nie syci żołądka, Wędrowcze. Gdy poczuję zapach czerwieni, nie ręczę ani za nią, ani za siebie.”",
+                choices: [{ label: "Prowadź zastraszonego Wilka", onClick: closeModal }]
+              });
+            }
           });
         }
       });
@@ -5908,6 +6144,7 @@
             souvenirs: [{ name: "Czerwona Wstążka", modLabel: "+30 do prędkości ruchu", speedAdd: 30 }],
             cutscene: {
               sceneId: "ending_kapturek_zlota_legenda",
+              variant: "koszyk",
               badge: "ZAKOŃCZENIE — LEGENDA",
               title: "Maska Baśni",
               caption:
@@ -5949,6 +6186,7 @@
             ],
             cutscene: {
               sceneId: "ending_kapturek_zlota_legenda",
+              variant: "strzal",
               badge: "ZAKOŃCZENIE — LEGENDA",
               title: "Samotny Próg",
               caption:
@@ -6057,6 +6295,7 @@
             ],
             cutscene: {
               sceneId: "ending_kapturek_zlota_legenda",
+              variant: "strzal",
               badge: "ZAKOŃCZENIE — LEGENDA",
               title: "Ofiara na Progu",
               caption:
@@ -6083,7 +6322,7 @@
             corruptionAdd: 1,
             souvenirs: [{ name: "Futerko Patrika", modLabel: "+35 do prędkości ruchu", speedAdd: 35 }],
             cutscene: {
-              sceneId: "ending_kapturek_blekit_prawda",
+              sceneId: "ending_kapturek_pakt_z_wilkiem",
               badge: "ZAKOŃCZENIE — PRAWDA I KREW",
               title: "Wierny Cień",
               caption:
@@ -6153,6 +6392,7 @@
             souvenirs: [{ name: "Nabój Myśliwego", modLabel: "+35 do prędkości ruchu", speedAdd: 35 }],
             cutscene: {
               sceneId: "ending_kapturek_zlota_legenda",
+              variant: "strzal",
               badge: "ZAKOŃCZENIE — LEGENDA",
               title: "Ocaleni za Cenę Milczenia",
               caption:
@@ -6178,6 +6418,7 @@
             souvenirs: [{ name: "Czerwona Wstążka", modLabel: "+30 do prędkości ruchu", speedAdd: 30 }],
             cutscene: {
               sceneId: "ending_kapturek_zlota_legenda",
+              variant: "koszyk",
               badge: "ZAKOŃCZENIE — LEGENDA",
               title: "Cisza Przed Burzą",
               caption:
@@ -7143,6 +7384,27 @@
         hudStatusEl.classList.add("hidden");
       }
       hudOrbsEl.classList.add("hidden");
+      return;
+    }
+
+    if (scene === "book2" && book2Module) {
+      const data = book2Module.getHudData();
+      if (!data) return;
+      hudLocationEl.textContent = data.location;
+      if (data.invSlots.length > 0) {
+        hudRightEl.innerHTML = `<div class="hud-inv-wrap"><span class="hud-inv-title">Ekwipunek</span><div class="hud-inv-slots">${data.invSlots
+          .map((s) => renderHudSlotHtml(s))
+          .join("")}</div></div>`;
+      } else {
+        hudRightEl.innerHTML = `<div class="hud-inv-wrap"><span class="hud-inv-title">Ekwipunek</span><div class="hud-inv-slots"><div class="inv-slot inv-slot-empty"><span class="inv-empty-label">—</span></div></div></div>`;
+      }
+      if (data.statusChips.length > 0) {
+        hudStatusEl.innerHTML = data.statusChips.map((c) => renderHudChipHtml(c)).join("");
+        hudStatusEl.classList.remove("hidden");
+      } else {
+        hudStatusEl.classList.add("hidden");
+      }
+      hudOrbsEl.classList.add("hidden");
     }
   }
 
@@ -7174,6 +7436,8 @@
         moveInLibrary(stepX, stepY);
       } else if (scene === "forest") {
         moveInForest(stepX, stepY);
+      } else if (scene === "book2" && book2Module) {
+        book2Module.movePlayer(stepX, stepY);
       }
 
       const movedDist = Math.hypot(player.x - prevX, (player.y - prevY) / PERSP_Y_SCALE);
@@ -7241,6 +7505,9 @@
       updateForestWanderNpc(forestState.hunter, dt);
       updateForestWanderNpc(forestState.wolf, dt);
       updateForestWanderNpc(forestState.kapturek, dt);
+    } else if (scene === "book2" && book2Module) {
+      updateCamera(dt, book2Module.B2_W, book2Module.B2_H);
+      book2Module.update(dt);
     }
 
     // Zające Patrik na 3 organicznych polanach (swobodnie kicają po polanie, a przy graczu uciekają / spowalniają na sałatę)
@@ -7354,13 +7621,74 @@
     }
   }
 
+  // ============================================================================
+  // INICJALIZACJA MODUŁU KSIĘGI II (Jaś i Małgosia — book2_hansel.js)
+  // ============================================================================
+  const book2Module = window.Book2Hansel
+    ? window.Book2Hansel.createBook2Module({
+        ctx,
+        VIEW_W,
+        VIEW_H,
+        PERSP_Y_SCALE,
+        DIR_ROW,
+        AVATAR_SPECS,
+        vectorToDirRow,
+        createRng,
+        player,
+        camera,
+        globalState,
+        itemIcons,
+        snapCamera,
+        resetPlayerTrail,
+        activateFollower,
+        updateFollower: (f, dist, dt, key) => updateFollower(f, dist, dt, [], null, key),
+        drawAvatar,
+        drawPlayerWorld,
+        drawGroundShadow,
+        drawPixelHalo,
+        drawSpeechBubble,
+        drawInteractPrompt,
+        rect,
+        openModal,
+        closeModal,
+        openSceneCutscene,
+        playOrbTrophySound,
+        playVoiceGreeting,
+        setBgmTrack,
+        enterLibrary,
+        updateHud,
+        setActiveBubble: (b) => {
+          activeBubble = b;
+        },
+        getActiveBubble: () => activeBubble,
+        getTypeState: () => typeState,
+        isModalOpen: () => modalOpen,
+        isCutsceneOpen: () => cutsceneOpen,
+        getAnimTime: () => animTime
+      })
+    : null;
+
+  function enterBook2Scene() {
+    if (!book2Module) return;
+    scene = "book2";
+    modalOpen = false;
+    prologueHintEl.classList.add("hidden");
+    hudEl.classList.remove("hidden");
+    controlsHintEl.classList.remove("hidden");
+    book2Module.enterBook2();
+  }
+
   function render() {
     ctx.clearRect(0, 0, VIEW_W, VIEW_H);
     if (scene === "prologue") renderPrologue();
     else if (scene === "library") renderLibrary();
     else if (scene === "forest") renderForest();
+    else if (scene === "book2" && book2Module) book2Module.render();
     if (modalOpen && modalPortraitKey) {
       renderModalPortraits();
+    }
+    if (cutsceneOpen && cutsceneAnim.active) {
+      renderAnimatedCutscene();
     }
   }
 
@@ -7370,6 +7698,7 @@
     lastTs = ts;
     updateBgm(dt);
     updateTypewriters(dt);
+    updateCutsceneAnimation(dt);
     update(dt);
     render();
     requestAnimationFrame(loop);

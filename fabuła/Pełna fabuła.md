@@ -91,13 +91,13 @@ Biblioteka jest centralnym hubem gry, podzielonym na cztery główne strefy, w k
 * **Klimat:** Duszny, krwawy, zamglony labirynt leśnych ścieżek, trzech polan i samotnej chatki na krańcu mroku.
 * **Istota Grzechu:** Zatarcie granicy między ofiarą a drapieżnikiem. Miłość i troska wyrodniały w chorą potrzebę pochłonięcia i przywłaszczenia cudzej skóry.
 * **Kluczowe postacie:** Zając Patrik (jedyna niewinna ofiara), Wilk (stary świadek głodu i kłamstwa lasu), Myśliwy (ukryty antagonista z zakrwawionym kluczem, chcący zgładzić Babcię), Czerwony Kapturek (niepokojąco spokojna dziewczyna skrywająca obsesyjny głód), Babcia (strażniczka progu i prawdy o lesie).
-* **Kluczowe konsekwencje:** Zależnie od kolejności spotkań i decyzji gracz może oswoić Wilka ofiarą z Patrika, doprowadzić do rozszarpania Kapturka, **wręczyć Kapturkowi broń i wywołać narodziny Pożeraczki (Kapturek zabija Wilka i przywdziewa jego futro)**, zawrzeć krwawy pakt z Myśliwym (kara *Kulawy*) lub zdemaskować łowcę pod chatką. *(Pełna rozpiska w pliku `Fabuła czerwony kapturek.md`.)*
+* **Kluczowe konsekwencje:** Zależnie od kolejności spotkań i decyzji gracz może oswoić Wilka ofiarą z Patrika, doprowadzić do rozszarpania Kapturka, **wręczyć Kapturkowi broń i wywołać narodziny Pożeraczki (Kapturek zabija Wilka i przywdziewa jego futro)**, zawrzeć krwawy pakt z Myśliwym (kara *Kulawy*) lub zdemaskować łowcę pod chatką. *(Pełna rozpiska i grafika ścieżek: `fabula/ksiega_1_czerwony_kapturek/`.)*
 
-### Księga II — *Jaś i Małgosia* *(Grzech: Nieumiarkowanie / Głód)*
+### Księga II — *Jaś i Małgosia* *(Grzech: Nieumiarkowanie / Głód)* — **[AKTYWNA — odblokowana po Księdze I]**
 * **Lokalizacja w Bibliotece:** Skrzydło Zachodnie — Północna Galeria.
-* **Klimat:** Lepkie bagna z ciemnej melasy, las z wybielonych kości i monumentalna katedra z piernika, karmelu i wysuszonego mięsa.
-* **Fabuła:** Porzucone rodzeństwo nie uciekło z chatki dzięki sprytowi — to oni pożarli Czarownicę, przejmując jej kosmiczną klątwę nienasyconego głodu. Zrośnięci plecami płaczą z głodu i zwabiają zabłąkanych pielgrzymów słodkim zapachem.
-* **Rozstrzygnięcie / Interakcja między księgami:** Brutalna konfrontacja z Bliźniętami z Piernika (halabarda-widelec i wrzący karmel), otrucie ich **Zatrutym Jabłkiem** z Księgi IV albo uwięzienie złamanego rodzeństwa w Lochu.
+* **Klimat:** Lepkie bagna z ciemnej melasy spowalniające krok, las z wybielonych kości i monumentalna **Katedra z Piernika**, karmelu i wysuszonego mięsa.
+* **Fabuła:** Porzucone przez chciwego Drwala rodzeństwo nie uciekło z chatki dzięki sprytowi — to **Jaś i Małgosia wepchnęli Czarownicę do pieca i pożarli jej popiół**, przejmując kosmiczną klątwę nienasyconego głodu. Małgosia zwabia wędrowców na ścieżkach, Jaś kryje się przy klatce pełnej zębów, a w finale potrafią zrosnąć się plecami w **Zrośnięte Bliźnięta z Piernika**.
+* **Kluczowe postacie i synergia:** Drwal (Ojciec z zakrwawioną siekierą), Kruk Okruchów (wabi się *Okruchami Kości*), Duch Spalonej Czarownicy (przy Ruinach Starego Pieca, przekazuje *Klucz do Pieca*), Małgosia, Jaś / Zrośnięte Bliźnięta. **Oswojony Wilk z Księgi I** wyczuwa zapach ludzkiego mięsa w *Piernikach Pokusy* i wspiera gracza w finale Prawdy. *(Pełna rozpiska i grafika ścieżek: `fabula/ksiega_2_jas_i_malgosia/`.)*
 
 ### Księga III — *Kopciuszek* *(Grzech: Chciwość)*
 * **Lokalizacja w Bibliotece:** Skrzydło Zachodnie — Nisza Popiołu.
