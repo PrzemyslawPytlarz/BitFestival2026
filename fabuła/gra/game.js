@@ -3411,7 +3411,6 @@
     ];
     for (let i = 0; i < scarletTrail.length; i++) {
       const [tx, ty] = scarletTrail[i];
-      drawPixelHalo(g, tx, ty, i === scarletTrail.length - 1 ? 52 : 12, "rgba(158, 32, 50, 0.16)");
       r(tx - 6, ty - 2, 6, 4, "#7a1a2a");
       r(tx + 4, ty + 3, 5, 3, "#a82438");
       r(tx - 2, ty + 6, 4, 3, "#d44256");
@@ -3558,10 +3557,6 @@
           r(sx, sy, 48, 4, col);
           r(sx + 56, sy, 48, 4, col);
         }
-        // Kałuża deszczówki i pleśni na deskach pod oknem
-        drawPixelHalo(g, wx + 66, 304, 34, "rgba(18, 34, 38, 0.55)");
-        drawPixelHalo(g, wx + 64, 302, 22, "rgba(42, 74, 78, 0.35)");
-        r(wx + 52, 298, 16, 2, "rgba(148, 196, 192, 0.25)");
       } else {
         const sx = x + 16;
         const sy = 18;
