@@ -4410,10 +4410,10 @@
   // Chatka Babci (stała pozycja w najdalszym punkcie lasu + solidny kolider ścian)
   const FOREST_COTTAGE = { x: 3930, y: 2210 };
   const FOREST_COTTAGE_COLLIDER = {
-    x: FOREST_COTTAGE.x - 94,
-    y: FOREST_COTTAGE.y - 126,
-    w: 188,
-    h: 96
+    x: FOREST_COTTAGE.x - 134,
+    y: FOREST_COTTAGE.y - 160,
+    w: 280,
+    h: 128
   };
 
   // Szum organiczny 2D (bez migania, nadaje nieregularne krawędzie ścieżek i polan)
@@ -6776,101 +6776,99 @@
     else if (near.type === "grandma") talkToGrandmaFinal();
   }
 
-  // Pre-render baśniowej Chatki Babci w perspektywie 3/4 3D (front + widoczna ściana boczna, głębia dachu, lukarna z cieniem, ganek 3D; 168x152 @ 2x = 336x304 px)
-  const grandmaCottageCanvas = buildPixelGridSprite(168, 152, ({ setPx, fillR, ditherR }) => {
-    const FX0 = 20; // lewa krawędź frontu
-    const FX1 = 122; // prawa krawędź frontu (szer. 102)
+  // Pre-render dużego, baśniowego Domu Babci w poprawnej perspektywie 3/4 3D (dach czterospadowy z opadającą połacią boczną, lukarna, ganek 3D; 196x172 @ 2x = 392x344 px)
+  const grandmaCottageCanvas = buildPixelGridSprite(196, 172, ({ setPx, fillR, ditherR }) => {
+    const FX0 = 24;   // lewa krawędź frontu
+    const FX1 = 148;  // prawa krawędź frontu (szer. 124)
     const FW = FX1 - FX0;
-    const SIDE_D = 24; // głębokość widocznej prawej ściany 3D
-    const MID = 71; // środek fasady frontowej
+    const MID = 86;   // środek fasady frontowej
+    const SIDE_D = 30; // głębokość widocznej prawej ściany 3D (x: 148..178)
 
-    // 1. Kamienny komin 3D (jasny front + ciemniejszy prawy bok) + dymek
-    fillR(34, 15, 13, 38, "#4c4857");
-    fillR(35, 15, 5, 38, "#666173");
-    fillR(47, 13, 5, 38, "#312d3b"); // prawy bok 3D komina
-    for (let cy = 19; cy < 48; cy += 5) {
-      fillR(34, cy, 13, 1, "#2a2733");
-      fillR(47, cy - 2, 5, 1, "#1e1b26");
-      setPx(cy % 10 === 0 ? 39 : 43, cy + 2, "#2a2733");
+    // 1. Wysoki kamienny komin 3D na lewej połaci (jasny front + ciemniejszy prawy bok) + dymek
+    fillR(38, 16, 14, 44, "#4c4857");
+    fillR(39, 16, 5, 44, "#666173");
+    fillR(52, 14, 5, 44, "#312d3b");
+    for (let cy = 20; cy < 54; cy += 5) {
+      fillR(38, cy, 14, 1, "#2a2733");
+      fillR(52, cy - 2, 5, 1, "#1e1b26");
+      setPx(cy % 10 === 0 ? 44 : 48, cy + 2, "#2a2733");
     }
-    // Czapa 3D komina
-    fillR(32, 11, 17, 4, "#6b6578");
-    fillR(32, 11, 17, 1, "#948ea6");
-    fillR(49, 9, 5, 4, "#474252");
-    fillR(36, 8, 10, 3, "#544e61");
-    fillR(46, 7, 4, 3, "#363240");
-    setPx(34, 16, "#366338"); setPx(35, 17, "#4c824e");
+    fillR(36, 12, 18, 4, "#6b6578");
+    fillR(36, 12, 18, 1, "#948ea6");
+    fillR(54, 10, 5, 4, "#474252");
+    fillR(40, 9, 11, 3, "#544e61");
+    fillR(51, 8, 4, 3, "#363240");
+    setPx(38, 17, "#366338"); setPx(39, 18, "#4c824e");
     // Kłębki dymu
-    fillR(39, 4, 5, 3, "rgba(220, 224, 238, 0.42)");
-    fillR(43, 2, 6, 3, "rgba(220, 224, 238, 0.30)");
-    fillR(49, 0, 5, 2, "rgba(220, 224, 238, 0.18)");
+    fillR(43, 5, 6, 3, "rgba(220, 224, 238, 0.42)");
+    fillR(48, 2, 7, 3, "rgba(220, 224, 238, 0.30)");
+    fillR(55, 0, 6, 2, "rgba(220, 224, 238, 0.18)");
 
-    // 2. Niski drewniany płotek 3D z lewej strony chatki
-    fillR(4, 121, 17, 2, "#4a3222");
-    fillR(4, 128, 17, 2, "#362317");
-    for (let i = 0; i < 3; i++) {
-      const px = 4 + i * 6;
-      fillR(px, 115, 4, 20, "#5c3f2b");
-      fillR(px + 1, 114, 2, 1, "#7d593e");
-      fillR(px + 1, 115, 1, 19, "#7d593e");
-      fillR(px + 3, 116, 1, 19, "#2e1d13");
+    // 2. Drewniany płotek ogrodowy po lewej stronie domu
+    fillR(4, 141, 21, 2, "#4a3222");
+    fillR(4, 149, 21, 2, "#362317");
+    for (let i = 0; i < 4; i++) {
+      const px = 4 + i * 5;
+      fillR(px, 134, 4, 23, "#5c3f2b");
+      fillR(px + 1, 133, 2, 1, "#7d593e");
+      fillR(px + 1, 134, 1, 22, "#7d593e");
+      fillR(px + 3, 135, 1, 22, "#2e1d13");
     }
 
-    // 3. Prawa cofająca się ściana 3D (mur pruski w półcieniu + cofający się fundament kamienny!)
+    // 3. Prawa cofająca się ściana 3D (mur pruski w półcieniu + cofający się kamienny fundament!)
     for (let dx = 0; dx < SIDE_D; dx++) {
-      const lift = Math.round(dx * 0.42);
+      const lift = Math.round((dx / SIDE_D) * 14); // podnosi się płynnie o 14px ku tyłowi
       const sx = FX1 + dx;
       // Cofający się fundament kamienny
-      fillR(sx, 120 - lift, 1, 14, dx % 6 === 0 ? "#24222b" : "#34313d");
-      fillR(sx, 121 - lift, 1, 5, dx % 8 < 4 ? "#464252" : "#3b3845");
-      // Boczna ściana z tynku w cieniu
-      fillR(sx, 68 - lift, 1, 53, dx < 5 ? "#80715d" : "#91816b");
-      // Cień pod bocznym okapem dachu
-      fillR(sx, 68 - lift, 1, 7, "#594d3f");
+      fillR(sx, 142 - lift, 1, 16, dx % 7 === 0 ? "#24222b" : "#34313d");
+      fillR(sx, 143 - lift, 1, 6, dx % 8 < 4 ? "#464252" : "#3b3845");
+      // Boczna ściana tynkowana w cieniu
+      fillR(sx, 80 - lift, 1, 63, dx < 5 ? "#80715d" : "#91816b");
+      // Głęboki cień pod bocznym okapem dachu
+      fillR(sx, 80 - lift, 1, 8, "#594d3f");
       // Poziome belki boczne
-      fillR(sx, 89 - lift, 1, 4, "#2b1a12");
-      fillR(sx, 117 - lift, 1, 4, "#2b1a12");
+      fillR(sx, 105 - lift, 1, 4, "#2b1a12");
+      fillR(sx, 139 - lift, 1, 4, "#2b1a12");
     }
     // Pionowe słupy na bocznej ścianie
-    fillR(FX1 + SIDE_D - 4, 68 - Math.round((SIDE_D - 4) * 0.42), 4, 53, "#2b1a12");
-    fillR(FX1 + 11, 68 - 4, 3, 53, "#301d14");
-    // Boczne ukośne okienko w ścianie 3D (ciepły blask z boku!)
-    for (let dx = 0; dx < 8; dx++) {
-      const lift = Math.round(dx * 0.42);
-      const wx = FX1 + 7 + dx;
-      const wy = 93 - lift;
-      fillR(wx, wy, 1, 13, "#24160f");
-      if (dx >= 1 && dx <= 6) {
-        fillR(wx, wy + 2, 1, 9, dx === 4 ? "#24160f" : "#d9a952");
-        if (dx === 2 || dx === 5) fillR(wx, wy + 3, 1, 6, "#f5d382");
-        setPx(wx, wy + 6, "#24160f");
+    fillR(FX1 + SIDE_D - 4, 80 - 14, 4, 64, "#2b1a12");
+    fillR(FX1 + 14, 80 - 6, 3, 63, "#301d14");
+    // Boczne ukośne okienko w ścianie 3D
+    for (let dx = 0; dx < 10; dx++) {
+      const lift = Math.round((dx / SIDE_D) * 14);
+      const wx = FX1 + 9 + dx;
+      const wy = 110 - lift;
+      fillR(wx, wy, 1, 15, "#24160f");
+      if (dx >= 1 && dx <= 8) {
+        fillR(wx, wy + 2, 1, 11, dx === 5 ? "#24160f" : "#d9a952");
+        if (dx === 2 || dx === 3 || dx === 6 || dx === 7) fillR(wx, wy + 3, 1, 8, "#f5d382");
+        setPx(wx, wy + 7, "#24160f");
       }
     }
 
-    // 4. Fundament kamienny frontowy z kępkami mchu
-    fillR(FX0, 120, FW, 14, "#3e3b47");
-    for (let fx = FX0; fx < FX1 - 2; fx += 10) {
-      const bw1 = Math.min(8, FX1 - (fx + 1));
+    // 4. Solidny kamienny fundament frontowy z kępkami mchu
+    fillR(FX0, 142, FW, 16, "#3e3b47");
+    for (let fx = FX0; fx < FX1 - 2; fx += 11) {
+      const bw1 = Math.min(9, FX1 - (fx + 1));
       if (bw1 > 0) {
-        fillR(fx + 1, 121, bw1, 5, fx % 20 === 0 ? "#635e6e" : "#54505e");
-        fillR(fx + 1, 121, bw1, 1, "#7d788a");
+        fillR(fx + 1, 143, bw1, 6, fx % 22 === 2 ? "#635e6e" : "#54505e");
+        fillR(fx + 1, 143, bw1, 1, "#7d788a");
       }
-      const bw2 = Math.min(7, FX1 - (fx + 4));
+      const bw2 = Math.min(8, FX1 - (fx + 4));
       if (bw2 > 0) {
-        fillR(fx + 4, 128, bw2, 5, fx % 20 === 0 ? "#4d4957" : "#5b5666");
-        fillR(fx + 4, 128, bw2, 1, "#706b7d");
+        fillR(fx + 4, 151, bw2, 6, fx % 22 === 2 ? "#4d4957" : "#5b5666");
+        fillR(fx + 4, 151, bw2, 1, "#706b7d");
       }
     }
-    // Kępki mchu na dole fundamentu
-    fillR(FX0 + 2, 131, 7, 3, "#2d522f"); setPx(FX0 + 4, 131, "#487a4a");
-    fillR(FX1 - 12, 131, 7, 3, "#2d522f"); setPx(FX1 - 9, 131, "#487a4a");
+    fillR(FX0 + 3, 155, 8, 3, "#2d522f"); setPx(FX0 + 5, 155, "#487a4a");
+    fillR(FX1 - 14, 155, 8, 3, "#2d522f"); setPx(FX1 - 11, 155, "#487a4a");
 
-    // 5. Frontowa ściana z muru pruskiego (kremowy tynk + dębowy szkielet)
-    fillR(FX0, 68, FW, 53, "#c9b99e");
-    ditherR(FX0 + 2, 70, FW - 4, 49, "#c9b99e", "#baa98d");
-    fillR(FX0, 68, FW, 7, "#82735f"); // głęboki cień okapu 3D
-    fillR(FX0, 75, FW, 2, "#a3937c");
-    fillR(FX0, 117, FW, 3, "#a1917a");
+    // 5. Szeroka frontowa ściana z muru pruskiego (kremowy tynk + dębowy szkielet)
+    fillR(FX0, 80, FW, 63, "#c9b99e");
+    ditherR(FX0 + 2, 82, FW - 4, 59, "#c9b99e", "#baa98d");
+    fillR(FX0, 80, FW, 8, "#82735f"); // głęboki cień okapu
+    fillR(FX0, 88, FW, 2, "#a3937c");
+    fillR(FX0, 139, FW, 3, "#a1917a");
 
     const drawBeamV = (bx, by, bh) => {
       fillR(bx, by, 5, bh, "#3d261a");
@@ -6882,207 +6880,224 @@
       fillR(bx, by, bw, 1, "#5e3e2c");
       fillR(bx, by + 3, bw, 1, "#24150e");
     };
-    drawBeamV(FX0, 68, 53);
-    drawBeamV(FX1 - 4, 68, 53);
-    drawBeamV(52, 68, 53);
-    drawBeamV(86, 68, 53);
-    drawBeamH(FX0, 89, FW);
-    drawBeamH(FX0, 116, FW);
-    // Skośne zastrzały
-    for (let i = 0; i < 9; i++) {
-      fillR(FX0 + 4 + i, 73 + i, 2, 2, "#3d261a");
-      fillR(FX1 - 6 - i, 73 + i, 2, 2, "#3d261a");
+    drawBeamV(FX0, 80, 63);
+    drawBeamV(FX1 - 4, 80, 63);
+    drawBeamV(64, 80, 63);
+    drawBeamV(104, 80, 63);
+    drawBeamH(FX0, 105, FW);
+    drawBeamH(FX0, 138, FW);
+    // Skośne zastrzały w narożnikach muru pruskiego
+    for (let i = 0; i < 11; i++) {
+      fillR(FX0 + 4 + i, 86 + i, 2, 2, "#3d261a");
+      fillR(FX1 - 6 - i, 86 + i, 2, 2, "#3d261a");
     }
 
-    // 6. Trójwymiarowy dach dwuspadowy w perspektywie 3/4 (połać frontowa + głęboka ciemniejsza połać boczna!)
-    // Najpierw ciemniejsza, cofająca się połać boczna po prawej (2px wysokości = zero prześwitów!)
-    for (let ry = 18; ry <= 69; ry++) {
-      const t = (ry - 18) / 51;
-      const flare = t > 0.75 ? Math.pow((t - 0.75) / 0.25, 2) * 4 : 0;
-      const rightFrontEdge = MID + Math.round(28 + t * 32 + flare);
-      const sideRoofDepth = Math.round(SIDE_D * (0.88 + t * 0.2));
-      for (let dx = 0; dx < sideRoofDepth; dx++) {
-        const lift = Math.round(dx * 0.42);
-        const sy = ry - lift;
-        const rowBand = Math.floor((ry - 18) / 5);
-        const isSeam = (ry - 18) % 5 === 4;
-        const isVert = (dx + (rowBand % 2) * 3) % 6 === 0;
-        const col = isSeam || isVert ? "#2b0c12" : ry < 38 ? "#521b25" : "#40141c";
-        fillR(rightFrontEdge + dx, sy, 1, 2, col);
+    // 6. POPRAWNY GEOMETRYCZNIE DACH CZTEROSPADOWY 3D (kalenica pozioma u góry, prawa połać OPADA skośnie w dół ku okapowi!)
+    const RIDGE_Y = 20;
+    const EAVES_Y = 81;
+    const RIDGE_L = 52;
+    const RIDGE_R = 132;
+    const EAVES_L = 12;
+    const EAVES_FR = 156; // przedni prawy narożnik okapu
+    const EAVES_BR_X = 186; // tylny prawy narożnik okapu (niżej niż kalenica!)
+    const EAVES_BR_Y = 67;  // dokładnie nad tylną krawędzią prawej ściany (80 - 14 = 66)
+
+    // 6a. Prawa, zacieniona połać opadająca w dół od prawego końca kalenicy (132, 20) do okapu (186, 67) -> (156, 81)
+    for (let ry = RIDGE_Y; ry <= EAVES_Y; ry++) {
+      const tFront = (ry - RIDGE_Y) / (EAVES_Y - RIDGE_Y);
+      const hipX = Math.round(RIDGE_R + tFront * (EAVES_FR - RIDGE_R));
+      let rightEdgeX;
+      if (ry <= EAVES_BR_Y) {
+        const tBack = (ry - RIDGE_Y) / (EAVES_BR_Y - RIDGE_Y);
+        rightEdgeX = Math.round(RIDGE_R + tBack * (EAVES_BR_X - RIDGE_R));
+      } else {
+        const tEave = (ry - EAVES_BR_Y) / (EAVES_Y - EAVES_BR_Y);
+        rightEdgeX = Math.round(EAVES_BR_X - tEave * (EAVES_BR_X - EAVES_FR));
       }
-      // Wyraźna ciemna krawędź bocznego okapu
-      fillR(rightFrontEdge + sideRoofDepth, ry - Math.round(sideRoofDepth * 0.42), 2, 2, "#240a0f");
+      const wSide = rightEdgeX - hipX;
+      if (wSide > 0) {
+        const rowBand = Math.floor((ry - RIDGE_Y) / 5);
+        const isSeam = (ry - RIDGE_Y) % 5 === 4;
+        const baseSide = isSeam ? "#290b10" : ry < 44 ? "#571d27" : "#42151d";
+        fillR(hipX, ry, wSide, 1, baseSide);
+        const shift = (rowBand % 2) * 3;
+        for (let sx = hipX + shift; sx < rightEdgeX - 1; sx += 6) {
+          setPx(sx, ry, "#290b10");
+        }
+        // Ciemna krawędź zewnętrznego okapu
+        fillR(rightEdgeX - 1, ry, 2, 1, "#240a0f");
+      }
     }
 
-    // Połać frontowa dachu z łuskowymi dachówkami
-    for (let ry = 18; ry <= 69; ry++) {
-      const t = (ry - 18) / 51;
-      const flare = t > 0.75 ? Math.pow((t - 0.75) / 0.25, 2) * 5 : 0;
-      const leftEdge = MID - Math.round(28 + t * 32 + flare);
-      const rightEdge = MID + Math.round(28 + t * 32 + flare);
-      const wRow = rightEdge - leftEdge;
-      const rowBand = Math.floor((ry - 18) / 5);
-      const baseCol = ry < 32 ? "#8c3543" : ry < 52 ? "#752a36" : "#5e1f2a";
+    // 6b. Frontowa, oświetlona połać dachu z łuskowymi dachówkami
+    for (let ry = RIDGE_Y; ry <= EAVES_Y; ry++) {
+      const t = (ry - RIDGE_Y) / (EAVES_Y - RIDGE_Y);
+      const flare = t > 0.78 ? Math.pow((t - 0.78) / 0.22, 2) * 4 : 0;
+      const leftEdge = Math.round(RIDGE_L - t * (RIDGE_L - EAVES_L) - flare);
+      const hipX = Math.round(RIDGE_R + t * (EAVES_FR - RIDGE_R));
+      const wRow = hipX - leftEdge;
+      const rowBand = Math.floor((ry - RIDGE_Y) / 5);
+      const baseCol = ry < 38 ? "#8f3745" : ry < 60 ? "#782b37" : "#61202b";
       fillR(leftEdge, ry, wRow, 1, baseCol);
-      if ((ry - 18) % 5 === 4) {
-        fillR(leftEdge, ry, wRow, 1, "#3b1219");
-      } else if ((ry - 18) % 5 === 0) {
-        fillR(leftEdge + 2, ry, wRow - 4, 1, "#a84453");
+      if ((ry - RIDGE_Y) % 5 === 4) {
+        fillR(leftEdge, ry, wRow, 1, "#3d131a");
+      } else if ((ry - RIDGE_Y) % 5 === 0) {
+        fillR(leftEdge + 2, ry, Math.max(2, wRow - 4), 1, "#ab4656");
       }
       const shift = (rowBand % 2) * 3;
-      for (let sx = leftEdge + shift; sx < rightEdge - 1; sx += 6) {
-        setPx(sx, ry, "#42151c");
+      for (let sx = leftEdge + shift; sx < hipX - 1; sx += 6) {
+        setPx(sx, ry, "#45161e");
       }
+      // Wyraźny gąsior grzbietowy na załamaniu dachu między frontem a prawą połacią!
+      fillR(hipX - 1, ry, 3, 1, "#4d1922");
+      setPx(hipX, ry, "#85313f");
     }
-    // Kalenica 3D (cofająca się w prawo w głąb!)
-    fillR(43, 16, 58, 3, "#9e3e4d");
-    fillR(44, 16, 56, 1, "#c45666");
-    for (let dx = 0; dx < 20; dx++) {
-      fillR(100 + dx, 16 - Math.round(dx * 0.42), 2, 3, "#6b2632");
-    }
-    fillR(42, 13, 3, 5, "#5c3d2b"); setPx(43, 12, "#875c42");
-    fillR(99, 13, 3, 5, "#5c3d2b"); setPx(100, 12, "#875c42");
-    // Kępki mchu na dachu
-    fillR(38, 45, 7, 4, "#2f5732"); setPx(40, 46, "#4a824d");
-    fillR(100, 38, 7, 4, "#2f5732"); setPx(103, 39, "#4a824d");
-    // Belka okapowa z przodu i na boku
-    fillR(6, 68, 130, 4, "#3b161c");
-    fillR(8, 68, 126, 1, "#702b36");
 
-    // 7. Wystająca 3D lukarna nad wejściem (z cieniem w kolorze ciemnego gontu po prawej!)
-    for (let gy = 26; gy <= 68; gy++) {
-      const halfG = Math.round(((gy - 26) / 42) * 22);
-      // Cień rzucany przez lukarnę na dach po prawej stronie (ciemny gont)
+    // Kalenica pozioma u szczytu z rzeźbionymi sterczynami
+    fillR(RIDGE_L - 1, RIDGE_Y - 2, RIDGE_R - RIDGE_L + 3, 3, "#9e3e4d");
+    fillR(RIDGE_L, RIDGE_Y - 2, RIDGE_R - RIDGE_L + 1, 1, "#c75969");
+    fillR(RIDGE_L - 1, RIDGE_Y - 6, 3, 5, "#5c3d2b"); setPx(RIDGE_L, RIDGE_Y - 7, "#8c6146");
+    fillR(RIDGE_R, RIDGE_Y - 6, 3, 5, "#5c3d2b"); setPx(RIDGE_R + 1, RIDGE_Y - 7, "#8c6146");
+    // Kępki leśnego mchu na dachu
+    fillR(40, 52, 8, 4, "#2f5732"); setPx(43, 53, "#4a824d");
+    fillR(120, 44, 8, 4, "#2f5732"); setPx(123, 45, "#4a824d");
+    // Belka okapowa z przodu
+    fillR(8, EAVES_Y - 1, EAVES_FR - 6, 4, "#3b161c");
+    fillR(10, EAVES_Y - 1, EAVES_FR - 10, 1, "#702b36");
+
+    // 7. Duża, wystająca lukarna (szczyt frontowy) nad wejściem z podwójnym oknem na poddaszu!
+    for (let gy = 28; gy <= 80; gy++) {
+      const halfG = Math.round(((gy - 28) / 52) * 28);
+      // Cień rzucany przez lukarnę na dach po prawej stronie
       fillR(MID + halfG + 4, gy + 2, 4, 2, "#381118");
-      // Ciemny prawy bok daszku lukarny (3D!)
+      // Prawy bok daszku lukarny (3D!)
       fillR(MID + halfG, gy, 5, 2, "#361217");
       fillR(MID - halfG - 4, gy, 4, 2, "#3d261a");
       fillR(MID - halfG - 3, gy, 2, 1, "#6e4934");
       if (halfG > 1) {
-        fillR(MID - halfG, gy, halfG * 2, 1, gy < 34 ? "#b8a78c" : "#d4c5aa");
+        fillR(MID - halfG, gy, halfG * 2, 1, gy < 38 ? "#b8a78c" : "#d4c5aa");
       }
     }
-    fillR(MID - 1, 20, 2, 7, "#5c3d2b"); setPx(MID - 1, 19, "#8c6146");
-    drawBeamH(MID - 22, 67, 44);
-    // Ciepłe okienko strychowe w lukarnie
-    fillR(MID - 7, 44, 14, 15, "#362117");
-    fillR(MID - 5, 42, 10, 3, "#362117");
-    fillR(MID - 5, 46, 10, 11, "#f2c668");
-    fillR(MID - 3, 44, 6, 13, "#ffe49c");
-    setPx(MID - 3, 46, "#fff8db"); setPx(MID - 2, 46, "#fff8db");
-    fillR(MID - 1, 43, 2, 15, "#362117");
-    fillR(MID - 6, 50, 12, 2, "#362117");
-    fillR(MID - 8, 59, 16, 2, "#573928");
+    fillR(MID - 1, 21, 2, 8, "#5c3d2b"); setPx(MID - 1, 20, "#8c6146");
+    drawBeamH(MID - 28, 79, 56);
+    // Pionowe belkowanie szczytu lukarny
+    fillR(MID - 14, 58, 3, 21, "#3d261a");
+    fillR(MID + 11, 58, 3, 21, "#3d261a");
+    // Szerokie, ciepłe łukowe okno na poddaszu
+    fillR(MID - 9, 49, 18, 19, "#362117");
+    fillR(MID - 7, 46, 14, 4, "#362117");
+    fillR(MID - 7, 51, 14, 15, "#f2c668");
+    fillR(MID - 5, 48, 10, 18, "#ffe49c");
+    setPx(MID - 5, 51, "#fff8db"); setPx(MID - 4, 51, "#fff8db");
+    fillR(MID - 1, 47, 2, 20, "#362117");
+    fillR(MID - 8, 57, 16, 2, "#362117");
+    fillR(MID - 11, 68, 22, 3, "#573928");
 
     // 8. Pnący bluszcz z czerwonymi różami na lewej ścianie
-    fillR(FX0, 78, 6, 40, "#244726");
-    fillR(FX0 + 3, 84, 6, 28, "#336336");
-    fillR(FX0 - 2, 94, 5, 18, "#2a522c");
-    setPx(FX0 + 1, 82, "#4c8a4f"); setPx(FX0 + 5, 90, "#4c8a4f"); setPx(FX0 + 2, 104, "#4c8a4f");
-    fillR(FX0 + 1, 86, 2, 2, "#d93b4e"); setPx(FX0 + 1, 86, "#ff7a8a");
-    fillR(FX0 + 5, 98, 2, 2, "#d93b4e"); setPx(FX0 + 5, 98, "#ff7a8a");
-    fillR(FX0 + 1, 110, 2, 2, "#d93b4e"); setPx(FX0 + 1, 110, "#ff7a8a");
+    fillR(FX0, 92, 7, 48, "#244726");
+    fillR(FX0 + 3, 98, 7, 34, "#336336");
+    fillR(FX0 - 2, 110, 5, 22, "#2a522c");
+    setPx(FX0 + 1, 96, "#4c8a4f"); setPx(FX0 + 5, 104, "#4c8a4f"); setPx(FX0 + 2, 122, "#4c8a4f");
+    fillR(FX0 + 1, 100, 2, 2, "#d93b4e"); setPx(FX0 + 1, 100, "#ff7a8a");
+    fillR(FX0 + 5, 114, 2, 2, "#d93b4e"); setPx(FX0 + 5, 114, "#ff7a8a");
+    fillR(FX0 + 1, 128, 2, 2, "#d93b4e"); setPx(FX0 + 1, 128, "#ff7a8a");
 
-    // 9. Zadaszony ganek 3D (wystający daszek z boczną grubością, głęboka wnęka drzwiowa, schodki 3D)
-    // Cień daszku ganku na tynku (czysty ciemniejszy kolor tynku)
-    fillR(MID - 19, 85, 38, 3, "#786956");
-    // Daszek ganku 3D (front + ciemniejszy prawy bok)
-    fillR(MID - 20, 77, 40, 3, "#732834");
-    fillR(MID - 22, 80, 44, 4, "#591d27");
-    fillR(MID - 22, 83, 44, 2, "#361217");
-    fillR(MID - 20, 77, 40, 1, "#a64252");
-    fillR(MID + 20, 76, 5, 7, "#361217"); // prawy bok 3D daszku ganku
+    // 9. Przestronny zadaszony ganek 3D z łukowymi drzwiami, latarnią i schodkami 3D
+    fillR(MID - 22, 100, 44, 3, "#786956");
+    fillR(MID - 23, 92, 46, 3, "#732834");
+    fillR(MID - 25, 95, 50, 4, "#591d27");
+    fillR(MID - 25, 98, 50, 2, "#361217");
+    fillR(MID - 23, 92, 46, 1, "#a64252");
+    fillR(MID + 23, 91, 6, 8, "#361217"); // prawy bok 3D daszku ganku
     // Słupki ganku
-    fillR(MID - 19, 85, 3, 42, "#4a3021"); fillR(MID - 18, 85, 1, 42, "#6e4934");
-    fillR(MID + 16, 85, 3, 42, "#3d261a"); fillR(MID + 17, 85, 1, 42, "#593b29");
+    fillR(MID - 21, 100, 4, 49, "#4a3021"); fillR(MID - 20, 100, 1, 49, "#6e4934");
+    fillR(MID + 18, 100, 4, 49, "#3d261a"); fillR(MID + 19, 100, 1, 49, "#593b29");
 
-    // Głęboko osadzone drzwi łukowe z okienkiem
-    fillR(MID - 13, 88, 26, 40, "#1c100b"); // głęboka ościeżnica
-    fillR(MID - 11, 86, 22, 4, "#1c100b");
-    fillR(MID - 11, 90, 22, 37, "#452a1d");
-    fillR(MID - 9, 88, 18, 4, "#452a1d");
-    fillR(MID - 6, 89, 1, 38, "#291810");
-    fillR(MID, 88, 1, 39, "#291810");
-    fillR(MID + 6, 89, 1, 38, "#291810");
-    fillR(MID - 9, 90, 2, 36, "#593827");
-    fillR(MID - 4, 93, 8, 7, "#241610");
-    fillR(MID - 3, 94, 6, 5, "#f5cc70");
-    fillR(MID - 1, 94, 2, 5, "#241610");
-    fillR(MID - 11, 99, 7, 2, "#2b2e38"); fillR(MID - 11, 115, 7, 2, "#2b2e38");
-    fillR(MID + 6, 108, 3, 3, "#d9b366"); setPx(MID + 7, 108, "#fff2bd");
+    // Głęboko osadzone drzwi łukowe
+    fillR(MID - 14, 104, 28, 46, "#1c100b");
+    fillR(MID - 12, 102, 24, 4, "#1c100b");
+    fillR(MID - 12, 106, 24, 43, "#452a1d");
+    fillR(MID - 10, 104, 20, 4, "#452a1d");
+    fillR(MID - 6, 105, 1, 44, "#291810");
+    fillR(MID, 104, 1, 45, "#291810");
+    fillR(MID + 6, 105, 1, 44, "#291810");
+    fillR(MID - 10, 106, 2, 42, "#593827");
+    fillR(MID - 4, 110, 8, 8, "#241610");
+    fillR(MID - 3, 111, 6, 6, "#f5cc70");
+    fillR(MID - 1, 111, 2, 6, "#241610");
+    fillR(MID - 12, 117, 8, 2, "#2b2e38"); fillR(MID - 12, 136, 8, 2, "#2b2e38");
+    fillR(MID + 7, 128, 3, 3, "#d9b366"); setPx(MID + 8, 128, "#fff2bd");
 
     // Wisząca mosiężna latarnia na lewym słupku ganku
-    fillR(MID - 24, 87, 5, 2, "#2b2933");
-    fillR(MID - 23, 89, 4, 6, "#f7cf74");
-    fillR(MID - 22, 90, 2, 4, "#fff5c7");
-    fillR(MID - 24, 95, 6, 1, "#383442");
+    fillR(MID - 27, 103, 6, 2, "#2b2933");
+    fillR(MID - 26, 105, 5, 7, "#f7cf74");
+    fillR(MID - 25, 106, 3, 5, "#fff5c7");
+    fillR(MID - 27, 112, 7, 1, "#383442");
 
-    // 3D kamienne schodki przed drzwiami (jasna powierzchnia stopnia + ciemniejszy podstopień!)
-    fillR(MID - 22, 127, 44, 3, "#8f867b"); // górna powierzchnia 1. stopnia
-    fillR(MID - 22, 130, 44, 3, "#544e47"); // podstopień 1. stopnia
-    fillR(MID - 25, 133, 50, 3, "#7d756b"); // górna powierzchnia 2. stopnia
-    fillR(MID - 25, 136, 50, 3, "#453f39"); // podstopień 2. stopnia
+    // 3D kamienne schodki przed drzwiami
+    fillR(MID - 24, 149, 48, 3, "#8f867b");
+    fillR(MID - 24, 152, 48, 3, "#544e47");
+    fillR(MID - 28, 155, 56, 4, "#7d756b");
+    fillR(MID - 28, 159, 56, 3, "#453f39");
 
-    // 10. Ciepłe okna frontowe z zielonymi okiennicami, zasłonkami i skrzynkami z kwiatami
+    // 10. Duże, ciepłe okna frontowe z okiennicami, zasłonkami i kwiatami
     const drawWindow = (wx, wy, ww, wh) => {
-      fillR(wx - 5, wy, 5, wh, "#233d28");
-      fillR(wx - 4, wy + 2, 3, wh - 4, "#34593b");
-      setPx(wx - 3, wy + 5, "#233d28"); setPx(wx - 3, wy + 10, "#233d28");
-      fillR(wx + ww, wy, 5, wh, "#233d28");
-      fillR(wx + ww + 1, wy + 2, 3, wh - 4, "#34593b");
-      setPx(wx + ww + 2, wy + 5, "#233d28"); setPx(wx + ww + 2, wy + 10, "#233d28");
+      fillR(wx - 6, wy, 6, wh, "#233d28");
+      fillR(wx - 5, wy + 2, 4, wh - 4, "#34593b");
+      setPx(wx - 3, wy + 6, "#233d28"); setPx(wx - 3, wy + 12, "#233d28");
+      fillR(wx + ww, wy, 6, wh, "#233d28");
+      fillR(wx + ww + 1, wy + 2, 4, wh - 4, "#34593b");
+      setPx(wx + ww + 3, wy + 6, "#233d28"); setPx(wx + ww + 3, wy + 12, "#233d28");
       fillR(wx, wy, ww, wh, "#2e1d15");
       fillR(wx + 2, wy + 2, ww - 4, wh - 4, "#f0c265");
       fillR(wx + 4, wy + 4, ww - 8, wh - 8, "#ffe49c");
-      fillR(wx + 5, wy + 5, 4, 4, "#fff8db");
-      fillR(wx + 2, wy + 2, 3, 5, "#8f2c3c");
-      fillR(wx + ww - 5, wy + 2, 3, 5, "#8f2c3c");
+      fillR(wx + 5, wy + 5, 5, 5, "#fff8db");
+      fillR(wx + 2, wy + 2, 4, 6, "#8f2c3c");
+      fillR(wx + ww - 6, wy + 2, 4, 6, "#8f2c3c");
       fillR(wx + Math.floor(ww / 2) - 1, wy + 2, 2, wh - 4, "#2e1d15");
       fillR(wx + 2, wy + Math.floor(wh / 2) - 1, ww - 4, 2, "#2e1d15");
-      // Skrzynka z kwiatkami + cień pod nią (ciemniejszy tynk)
       fillR(wx - 1, wy + wh + 5, ww + 3, 2, "#877763");
       fillR(wx - 2, wy + wh, ww + 4, 5, "#5c3d2e");
       fillR(wx - 1, wy + wh + 1, ww + 2, 2, "#78533f");
       fillR(wx - 1, wy + wh - 2, ww + 2, 3, "#2d5932");
       fillR(wx + 1, wy + wh - 3, ww - 2, 2, "#3f7845");
-      setPx(wx + 1, wy + wh - 3, "#e84a5f"); setPx(wx + 2, wy + wh - 2, "#ff7a8a");
-      setPx(wx + 7, wy + wh - 4, "#fff0bd"); setPx(wx + 8, wy + wh - 3, "#f0c265");
-      setPx(wx + ww - 4, wy + wh - 3, "#e84a5f"); setPx(wx + ww - 3, wy + wh - 2, "#ff7a8a");
+      setPx(wx + 2, wy + wh - 3, "#e84a5f"); setPx(wx + 3, wy + wh - 2, "#ff7a8a");
+      setPx(wx + 9, wy + wh - 4, "#fff0bd"); setPx(wx + 10, wy + wh - 3, "#f0c265");
+      setPx(wx + ww - 5, wy + wh - 3, "#e84a5f"); setPx(wx + ww - 4, wy + wh - 2, "#ff7a8a");
     };
-    drawWindow(30, 92, 16, 17);
-    drawWindow(96, 92, 16, 17);
+    drawWindow(36, 108, 19, 20);
+    drawWindow(116, 108, 19, 20);
 
-    // 11. Stos drewna opałowego pod daszkiem i 3D beczka na deszczówkę przy prawej ścianie bocznej!
-    fillR(128, 111, 15, 15, "#2b1a12");
-    fillR(127, 109, 17, 2, "#5c3d2b");
-    for (let ly = 113; ly <= 122; ly += 4) {
-      for (let lx = 129; lx <= 139; lx += 4) {
+    // 11. Stos drewna opałowego pod daszkiem i 3D beczka na deszczówkę przy bocznej ścianie!
+    fillR(155, 130, 17, 17, "#2b1a12");
+    fillR(154, 128, 19, 2, "#5c3d2b");
+    for (let ly = 132; ly <= 143; ly += 4) {
+      for (let lx = 156; lx <= 167; lx += 4) {
         fillR(lx, ly, 3, 3, "#8a6244");
         setPx(lx + 1, ly + 1, "#ba8e68");
       }
     }
-    // 3D dębowa beczka z owalnym otworem i wodą
-    fillR(145, 109, 11, 16, "#543624");
-    fillR(146, 108, 9, 17, "#6e4830");
-    fillR(147, 110, 3, 14, "#8a5d40");
-    fillR(145, 113, 11, 2, "#30333d");
-    fillR(145, 120, 11, 2, "#30333d");
-    fillR(147, 108, 7, 3, "#3c5a73");
-    fillR(148, 109, 5, 1, "#6ea1c7");
+    fillR(174, 127, 12, 18, "#543624");
+    fillR(175, 126, 10, 19, "#6e4830");
+    fillR(176, 128, 3, 16, "#8a5d40");
+    fillR(174, 131, 12, 2, "#30333d");
+    fillR(174, 139, 12, 2, "#30333d");
+    fillR(176, 126, 8, 3, "#3c5a73");
+    fillR(177, 127, 6, 1, "#6ea1c7");
   }, "#0a0812", 2);
 
   function drawGrandmaCottage(cx, cy) {
-    // Miękki, skośny cień 3D chatki (front + prawa ściana boczna) i ciepłe aureole wokół okien i latarni
-    rect(cx - 122, cy - 30, 232, 26, "rgba(0,0,0,0.42)");
-    rect(cx + 96, cy - 48, 66, 36, "rgba(0,0,0,0.34)");
+    // Miękki cień 3D dużego Domu Babci (front + prawa ściana boczna) i ciepłe aureole wokół okien i latarni
+    rect(cx - 148, cy - 30, 276, 28, "rgba(0,0,0,0.42)");
+    rect(cx + 114, cy - 54, 78, 42, "rgba(0,0,0,0.34)");
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(grandmaCottageCanvas, cx - 144, cy - 288);
+    ctx.drawImage(grandmaCottageCanvas, cx - 172, cy - 332);
     // Ciepłe światło okien frontowych, okienka na poddaszu, okienka bocznego i latarni
-    drawPixelHalo(ctx, cx - 68, cy - 86, 34, "rgba(255, 214, 120, 0.12)");
-    drawPixelHalo(ctx, cx + 64, cy - 86, 34, "rgba(255, 214, 120, 0.12)");
-    drawPixelHalo(ctx, cx - 2, cy - 184, 22, "rgba(255, 214, 120, 0.10)");
-    drawPixelHalo(ctx, cx + 118, cy - 92, 18, "rgba(255, 214, 120, 0.09)");
-    drawPixelHalo(ctx, cx - 44, cy - 102, 20, "rgba(255, 224, 140, 0.16)");
+    drawPixelHalo(ctx, cx - 80, cy - 96, 38, "rgba(255, 214, 120, 0.12)");
+    drawPixelHalo(ctx, cx + 80, cy - 96, 38, "rgba(255, 214, 120, 0.12)");
+    drawPixelHalo(ctx, cx, cy - 214, 26, "rgba(255, 214, 120, 0.10)");
+    drawPixelHalo(ctx, cx + 148, cy - 104, 20, "rgba(255, 214, 120, 0.09)");
+    drawPixelHalo(ctx, cx - 48, cy - 116, 22, "rgba(255, 224, 140, 0.16)");
   }
 
   // ============================================================================
