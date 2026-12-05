@@ -6,7 +6,7 @@
   <title>Biblioteka Głupca — Czerwony Kapturek</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Almendra:ital,wght@0,700;1,700&family=Caveat:wght@500;600;700&family=VT323&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -100,35 +100,30 @@
       </div>
     </div>
 
-    <!-- Pełnoekranowa scena konsekwencji / zakończenia (CG) -->
-    <div id="scene-cutscene" class="hidden" data-tone="crimson">
+    <!-- Pełnoekranowa scena konsekwencji / zakończenia (statyczna ilustracja + pergaminowy opis) -->
+    <div id="scene-cutscene" class="hidden" data-tone="crimson" data-pos="top-right">
       <div class="cutscene-stage">
-        <canvas id="cutscene-canvas" width="640" height="360"></canvas>
-        <img id="cutscene-img" class="hidden" alt="" />
+        <img id="cutscene-img" alt="" />
         <div class="cutscene-vignette" aria-hidden="true"></div>
-        <div class="cutscene-top-bar">
-          <span class="cutscene-badge" id="cutscene-badge">KONSEKWENCJA</span>
-          <span class="cutscene-title" id="cutscene-title"></span>
-        </div>
-        <div class="cutscene-caption-box">
-          <div class="cutscene-caption-text" id="cutscene-caption"></div>
-          <div class="cutscene-continue-row">
-            <span class="cutscene-asset-hint" id="cutscene-asset-hint"></span>
-            <div class="cutscene-actions">
-              <button type="button" class="cutscene-replay-btn" id="cutscene-replay-btn">
-                ↻ Powtórz <kbd>R</kbd>
-              </button>
-              <button type="button" class="cutscene-continue-btn" id="cutscene-continue-btn">
-                Dalej <kbd>Spacja</kbd> / <kbd>Enter</kbd> ▸
-              </button>
+        <div class="cutscene-overlay-anchor" id="cutscene-overlay-anchor">
+          <div class="cutscene-parchment-box" id="cutscene-parchment-box">
+            <span class="cutscene-ribbon-badge" id="cutscene-badge">KRONIKA</span>
+            <div class="cutscene-scroll-area" id="cutscene-scroll-area" tabindex="0">
+              <div class="cutscene-title" id="cutscene-title"></div>
+              <div class="cutscene-caption-text" id="cutscene-caption"></div>
             </div>
+          </div>
+          <div class="cutscene-footer-bar">
+            <span class="cutscene-scroll-hint" id="cutscene-scroll-hint">↕ Przewijaj tekst</span>
+            <button type="button" class="cutscene-continue-btn" id="cutscene-continue-btn">
+              Dalej <kbd>Spacja</kbd> ▸
+            </button>
           </div>
         </div>
       </div>
     </div>
   </div>
 
-  <script src="cutscene_animations.js"></script>
   <script src="book2_hansel.js"></script>
   <script src="game.js"></script>
 </body>

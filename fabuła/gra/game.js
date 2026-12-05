@@ -39,13 +39,12 @@
   const modalChoicesEl = document.getElementById("modal-choices");
   const modalEscHintEl = document.getElementById("modal-esc-hint");
   const cutsceneEl = document.getElementById("scene-cutscene");
-  const cutsceneCanvas = document.getElementById("cutscene-canvas");
   const cutsceneImg = document.getElementById("cutscene-img");
   const cutsceneBadgeEl = document.getElementById("cutscene-badge");
   const cutsceneTitleEl = document.getElementById("cutscene-title");
   const cutsceneCaptionEl = document.getElementById("cutscene-caption");
-  const cutsceneAssetHintEl = document.getElementById("cutscene-asset-hint");
-  const cutsceneReplayBtn = document.getElementById("cutscene-replay-btn");
+  const cutsceneScrollAreaEl = document.getElementById("cutscene-scroll-area");
+  const cutsceneScrollHintEl = document.getElementById("cutscene-scroll-hint");
   const cutsceneContinueBtn = document.getElementById("cutscene-continue-btn");
   const bgmToggleBtn = document.getElementById("bgm-toggle");
 
@@ -580,107 +579,6 @@
     });
   }
 
-  // Generator bufora szumu (dla kinowych efektów cięcia, strzału, futra, trzasku)
-  let sfxNoiseBuffer = null;
-  function getNoiseBuffer(ac) {
-    if (sfxNoiseBuffer && sfxNoiseBuffer.sampleRate === ac.sampleRate) return sfxNoiseBuffer;
-    const len = Math.floor(ac.sampleRate * 1.2);
-    const buf = ac.createBuffer(1, len, ac.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) {
-      data[i] = Math.random() * 2 - 1;
-    }
-    sfxNoiseBuffer = buf;
-    return buf;
-  }
-
-  // Kinowe efekty dźwiękowe zsynchronizowane z animacjami czynności (styl Among Us / mroczna baśń)
-  function playCutsceneCue(cueType) {
-    if (bgmState.muted) return;
-    const ac = ensureSfxCtx();
-    if (!ac) return;
-    const t0 = ac.currentTime + 0.005;
-
-    const addNoiseBurst = ({ start = t0, dur = 0.25, fStart = 1200, fEnd = 220, type = "bandpass", Q = 1.4, peak = 0.18 }) => {
-      const src = ac.createBufferSource();
-      src.buffer = getNoiseBuffer(ac);
-      const flt = ac.createBiquadFilter();
-      flt.type = type;
-      flt.frequency.setValueAtTime(fStart, start);
-      flt.frequency.exponentialRampToValueAtTime(Math.max(40, fEnd), start + dur);
-      flt.Q.setValueAtTime(Q, start);
-      const env = ac.createGain();
-      env.gain.setValueAtTime(0.0001, start);
-      env.gain.linearRampToValueAtTime(peak, start + Math.min(0.02, dur * 0.25));
-      env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
-      src.connect(flt);
-      flt.connect(env);
-      env.connect(ac.destination);
-      src.start(start);
-      src.stop(start + dur + 0.02);
-    };
-
-    const addTone = ({ start = t0, dur = 0.22, fStart = 200, fEnd = 80, wave = "sine", peak = 0.16, cutoff = 1200 }) => {
-      const osc = ac.createOscillator();
-      osc.type = wave;
-      osc.frequency.setValueAtTime(fStart, start);
-      osc.frequency.exponentialRampToValueAtTime(Math.max(24, fEnd), start + dur);
-      const flt = ac.createBiquadFilter();
-      flt.type = "lowpass";
-      flt.frequency.setValueAtTime(cutoff, start);
-      const env = ac.createGain();
-      env.gain.setValueAtTime(0.0001, start);
-      env.gain.linearRampToValueAtTime(peak, start + Math.min(0.015, dur * 0.2));
-      env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
-      osc.connect(flt);
-      flt.connect(env);
-      env.connect(ac.destination);
-      osc.start(start);
-      osc.stop(start + dur + 0.03);
-    };
-
-    if (cueType === "whoosh") {
-      addNoiseBurst({ dur: 0.34, fStart: 180, fEnd: 920, type: "bandpass", Q: 1.8, peak: 0.14 });
-      addTone({ start: t0 + 0.05, dur: 0.28, fStart: 120, fEnd: 42, wave: "sine", peak: 0.18, cutoff: 420 });
-    } else if (cueType === "glint") {
-      addTone({ dur: 0.24, fStart: 880, fEnd: 1480, wave: "sine", peak: 0.075, cutoff: 2400 });
-      addTone({ start: t0 + 0.02, dur: 0.28, fStart: 1320, fEnd: 1760, wave: "triangle", peak: 0.035, cutoff: 2600 });
-    } else if (cueType === "cock") {
-      addNoiseBurst({ start: t0, dur: 0.045, fStart: 2400, fEnd: 900, type: "bandpass", Q: 4.5, peak: 0.13 });
-      addTone({ start: t0, dur: 0.04, fStart: 780, fEnd: 420, wave: "triangle", peak: 0.08, cutoff: 1800 });
-      addNoiseBurst({ start: t0 + 0.11, dur: 0.055, fStart: 2800, fEnd: 1100, type: "bandpass", Q: 5.0, peak: 0.15 });
-      addTone({ start: t0 + 0.11, dur: 0.05, fStart: 940, fEnd: 520, wave: "triangle", peak: 0.09, cutoff: 2000 });
-    } else if (cueType === "slash") {
-      addNoiseBurst({ start: t0, dur: 0.22, fStart: 2600, fEnd: 340, type: "bandpass", Q: 1.5, peak: 0.24 });
-      addNoiseBurst({ start: t0 + 0.06, dur: 0.20, fStart: 2100, fEnd: 260, type: "bandpass", Q: 1.6, peak: 0.20 });
-      addTone({ start: t0, dur: 0.28, fStart: 220, fEnd: 46, wave: "sawtooth", peak: 0.16, cutoff: 520 });
-    } else if (cueType === "gunshot") {
-      addNoiseBurst({ start: t0, dur: 0.14, fStart: 1800, fEnd: 180, type: "lowpass", Q: 0.9, peak: 0.32 });
-      addNoiseBurst({ start: t0 + 0.06, dur: 0.65, fStart: 780, fEnd: 120, type: "lowpass", Q: 0.8, peak: 0.15 });
-      addTone({ start: t0, dur: 0.36, fStart: 165, fEnd: 34, wave: "sine", peak: 0.28, cutoff: 420 });
-    } else if (cueType === "bite") {
-      addNoiseBurst({ start: t0, dur: 0.12, fStart: 1450, fEnd: 260, type: "bandpass", Q: 2.2, peak: 0.24 });
-      addTone({ start: t0, dur: 0.20, fStart: 190, fEnd: 48, wave: "triangle", peak: 0.22, cutoff: 480 });
-      addNoiseBurst({ start: t0 + 0.07, dur: 0.10, fStart: 980, fEnd: 300, type: "bandpass", Q: 3.0, peak: 0.14 });
-    } else if (cueType === "fur_drape") {
-      addNoiseBurst({ start: t0, dur: 0.45, fStart: 620, fEnd: 240, type: "lowpass", Q: 1.2, peak: 0.14 });
-      addTone({ start: t0 + 0.04, dur: 0.95, fStart: 138, fEnd: 110, wave: "sine", peak: 0.14, cutoff: 520 });
-      addTone({ start: t0 + 0.08, dur: 0.85, fStart: 207, fEnd: 196, wave: "triangle", peak: 0.06, cutoff: 640 });
-    } else if (cueType === "shatter") {
-      addNoiseBurst({ start: t0, dur: 0.28, fStart: 3200, fEnd: 880, type: "highpass", Q: 1.0, peak: 0.14 });
-      [1174, 1568, 1975, 2349].forEach((f, idx) => {
-        addTone({ start: t0 + idx * 0.035, dur: 0.35, fStart: f, fEnd: f * 0.92, wave: "sine", peak: 0.06, cutoff: 3200 });
-      });
-      addTone({ start: t0, dur: 0.4, fStart: 240, fEnd: 82, wave: "sine", peak: 0.16, cutoff: 600 });
-    } else if (cueType === "door_slam") {
-      addTone({ start: t0, dur: 0.30, fStart: 130, fEnd: 36, wave: "sine", peak: 0.26, cutoff: 360 });
-      addNoiseBurst({ start: t0, dur: 0.18, fStart: 640, fEnd: 140, type: "lowpass", Q: 1.0, peak: 0.22 });
-    } else if (cueType === "seal") {
-      addTone({ start: t0, dur: 0.9, fStart: 293.66, fEnd: 293.66, wave: "sine", peak: 0.11, cutoff: 1100 });
-      addTone({ start: t0 + 0.06, dur: 0.85, fStart: 440, fEnd: 440, wave: "triangle", peak: 0.05, cutoff: 1400 });
-    }
-  }
-
   // ============================================================================
   // SYSTEM PŁYNNEGO WYPISYWANIA TEKSTU (TYPEWRITER) ZSYNCHRONIZOWANY Z GŁOSEM
   // ============================================================================
@@ -736,11 +634,10 @@
       return;
     }
 
-    // 2. Pełnoekranowa scena konsekwencji (CG) — krótkie opóźnienie, by wejście animacji wybrzmiało
+    // 2. Pełnoekranowa scena konsekwencji / zakończenia (statyczna ilustracja + pergaminowy opis)
     if (cutsceneOpen) {
-      if (cutsceneAnim.active && cutsceneAnim.t < 0.45) return;
       if (typeState.cutsceneShown < typeState.cutsceneFull.length) {
-        typeState.cutsceneAcc += dt * 58;
+        typeState.cutsceneAcc += dt * 46;
         const add = Math.floor(typeState.cutsceneAcc);
         if (add > 0) {
           typeState.cutsceneAcc -= add;
@@ -754,6 +651,10 @@
               playVoiceSyllable(typeState.cutsceneVoice, ch, nextCh);
             }
           }
+          if (cutsceneScrollAreaEl && !cutsceneUserScrolled) {
+            cutsceneScrollAreaEl.scrollTop = cutsceneScrollAreaEl.scrollHeight;
+          }
+          updateCutsceneScrollHint();
         }
       }
       return;
@@ -1177,9 +1078,20 @@
     }
 
     if (cutsceneOpen) {
-      if (k === "r") {
+      if (k === "arrowup" || k === "w") {
         e.preventDefault();
-        replayCutsceneAnimation();
+        if (cutsceneScrollAreaEl) {
+          cutsceneUserScrolled = true;
+          cutsceneScrollAreaEl.scrollBy({ top: -36, behavior: "smooth" });
+        }
+        return;
+      }
+      if (k === "arrowdown" || k === "s") {
+        e.preventDefault();
+        if (cutsceneScrollAreaEl) {
+          cutsceneUserScrolled = true;
+          cutsceneScrollAreaEl.scrollBy({ top: 36, behavior: "smooth" });
+        }
         return;
       }
       if (k === " " || k === "enter" || k === "e" || k === "escape") {
@@ -1187,6 +1099,7 @@
         if (k !== "escape" && typeState.cutsceneShown < typeState.cutsceneFull.length) {
           typeState.cutsceneShown = typeState.cutsceneFull.length;
           cutsceneCaptionEl.textContent = typeState.cutsceneFull;
+          updateCutsceneScrollHint();
         } else {
           if (k === "escape") playUiCancel();
           else playUiSelect();
@@ -1951,53 +1864,140 @@
   });
 
   // ============================================================================
-  // KINOWY SILNIK ANIMACJI CZYNNOŚCI I ZAKOŃCZEŃ (delegowany do cutscene_animations.js)
+  // STATYCZNE SCENY WYDARZEŃ I ZAKOŃCZEŃ (ILUSTRACJA + MAŁE PERGAMINOWE POLE OPISU)
   // ============================================================================
-  const cutsceneEngine = window.CutsceneAnimations.createCutsceneEngine({
-    drawAvatar,
-    drawPixelHalo,
-    drawGroundShadow,
-    playCue: playCutsceneCue,
-    getContextInfo: () => ({
-      permanentWolf: Boolean(globalState.permanentWolf),
-      devourer: Boolean(forestState && forestState.kapturekState === "devourer")
-    }),
-    DIR_ROW
-  });
-  const cutsceneAnim = cutsceneEngine.state;
+  const CUTSCENE_IMAGE_DIR = "../zdjecia_wydarzen_czerwony_kaptorek/";
+  const CUTSCENE_STATIC_SCENES = {
+    poswiecenie_patrika: {
+      src: `${CUTSCENE_IMAGE_DIR}poswiecenie_patrika.jpeg`,
+      pos: "top-right",
+      ribbon: "Ofiara"
+    },
+    zastraszenie_wilka: {
+      src: `${CUTSCENE_IMAGE_DIR}zastraszenie_wilka.jpeg`,
+      pos: "top-right",
+      ribbon: "Strach"
+    },
+    kapturek_futro_wilka: {
+      src: `${CUTSCENE_IMAGE_DIR}kapturek_futro_wilka.png`,
+      pos: "top-left",
+      ribbon: "Skóra Wilka"
+    },
+    wilk_rozszarpuje_kapturka: {
+      src: `${CUTSCENE_IMAGE_DIR}wilk_rozszarpuje_kapturka.jpeg`,
+      pos: "top-right",
+      ribbon: "Szkarłat"
+    },
+    zdemaskowanie_mysliwego: {
+      src: `${CUTSCENE_IMAGE_DIR}zdemaskowanie_mysliwego.jpeg`,
+      pos: "top-right",
+      ribbon: "Wyrok"
+    },
+    ending_kapturek_karmazyn_rzez: {
+      src: `${CUTSCENE_IMAGE_DIR}ending_kapturek_karmazyn_rzez.png`,
+      pos: "top-left",
+      ribbon: "Upadek"
+    },
+    ending_kapturek_karmazyn_pozeraczka: {
+      src: `${CUTSCENE_IMAGE_DIR}ending_kapturek_karmazyn_pozeraczka.jpeg`,
+      pos: "bottom-right",
+      ribbon: "Obsesja"
+    },
+    ending_kapturek_karmazyn_wolnosc_wilka: {
+      src: `${CUTSCENE_IMAGE_DIR}ending_kapturek_karmazyn_wolnosc_wilka.jpeg`,
+      pos: "top-left",
+      ribbon: "Zdrada"
+    },
+    ending_kapturek_pakt_z_wilkiem: {
+      src: `${CUTSCENE_IMAGE_DIR}ending_kapturek_pakt_z_wilkiem.jpeg`,
+      pos: "top-right",
+      ribbon: "Pakt"
+    },
+    ending_kapturek_blekit_prawda: {
+      src: `${CUTSCENE_IMAGE_DIR}ending_kapturek_blekit_prawda.jpeg`,
+      pos: "top-right",
+      ribbon: "Prawda"
+    },
+    ending_kapturek_zlota_legenda_strzal: {
+      src: `${CUTSCENE_IMAGE_DIR}ending_kapturek_zlota_legenda_strzal.jpeg`,
+      pos: "top-left",
+      ribbon: "Legenda"
+    },
+    ending_kapturek_zlota_legenda_koszyk: {
+      src: `${CUTSCENE_IMAGE_DIR}ending_kapturek_zlota_legenda_koszyk.jpeg`,
+      pos: "top-right",
+      ribbon: "Legenda"
+    }
+  };
 
-  function startCutsceneAnimation(sceneId, tone = "crimson", variant = "") {
-    cutsceneEngine.start(sceneId, tone, variant);
+  let cutsceneUserScrolled = false;
+  let cutsceneDragActive = false;
+  let cutsceneDragStartY = 0;
+  let cutsceneDragStartScroll = 0;
+
+  function resolveCutsceneSceneConfig(sceneId, variant = "") {
+    if (sceneId === "ending_kapturek_zlota_legenda") {
+      return variant === "strzal"
+        ? CUTSCENE_STATIC_SCENES.ending_kapturek_zlota_legenda_strzal
+        : CUTSCENE_STATIC_SCENES.ending_kapturek_zlota_legenda_koszyk;
+    }
+    return CUTSCENE_STATIC_SCENES[sceneId] || null;
   }
 
-  function replayCutsceneAnimation() {
-    if (!cutsceneOpen) return;
-    cutsceneEngine.replay();
+  function extractShortRibbonLabel(badge, fallback = "Kronika") {
+    if (!badge) return fallback;
+    const parts = badge.split("—");
+    const last = (parts[parts.length - 1] || badge).trim();
+    return last.length <= 14 ? last : fallback;
   }
 
-  function updateCutsceneAnimation(dt) {
-    if (!cutsceneOpen) return;
-    cutsceneEngine.update(dt);
+  function updateCutsceneScrollHint() {
+    if (!cutsceneScrollAreaEl || !cutsceneScrollHintEl) return;
+    const canScroll = cutsceneScrollAreaEl.scrollHeight > cutsceneScrollAreaEl.clientHeight + 4;
+    cutsceneScrollHintEl.classList.toggle("visible", canScroll);
   }
 
-  function renderAnimatedCutscene() {
-    if (!cutsceneOpen) return;
-    cutsceneEngine.render(cutsceneCanvas);
+  if (cutsceneScrollAreaEl) {
+    cutsceneScrollAreaEl.addEventListener("wheel", () => {
+      cutsceneUserScrolled = true;
+    }, { passive: true });
+
+    cutsceneScrollAreaEl.addEventListener("mousedown", (e) => {
+      cutsceneDragActive = true;
+      cutsceneUserScrolled = true;
+      cutsceneDragStartY = e.clientY;
+      cutsceneDragStartScroll = cutsceneScrollAreaEl.scrollTop;
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (!cutsceneDragActive || !cutsceneOpen) return;
+      cutsceneScrollAreaEl.scrollTop = cutsceneDragStartScroll - (e.clientY - cutsceneDragStartY);
+    });
+
+    window.addEventListener("mouseup", () => {
+      cutsceneDragActive = false;
+    });
+
+    cutsceneScrollAreaEl.addEventListener("touchstart", () => {
+      cutsceneUserScrolled = true;
+    }, { passive: true });
   }
 
   function openSceneCutscene({ sceneId, badge = "KONSEKWENCJA", title, caption, tone = "crimson", variant = "", onContinue = null }) {
     cutsceneOpen = true;
     cutsceneOnContinue = onContinue;
+    cutsceneUserScrolled = false;
     activeBubble = null;
     controlsHintEl.classList.add("hidden");
     player.moving = false;
     player.animFrame = AVATAR_SPECS.player.idleFrame;
 
+    const cfg = resolveCutsceneSceneConfig(sceneId, variant);
     cutsceneEl.dataset.tone = tone;
-    cutsceneBadgeEl.textContent = badge;
-    cutsceneTitleEl.textContent = title;
+    cutsceneEl.dataset.pos = cfg ? cfg.pos : "bottom-right";
+    cutsceneBadgeEl.textContent = cfg && cfg.ribbon ? cfg.ribbon : extractShortRibbonLabel(badge, "Kronika");
+    cutsceneTitleEl.textContent = title || "";
     cutsceneCaptionEl.textContent = "";
-    cutsceneAssetHintEl.textContent = "Naciśnij [R], aby powtórzyć animację";
 
     typeState.cutsceneFull = caption || "";
     typeState.cutsceneShown = 0;
@@ -2005,10 +2005,21 @@
     typeState.cutsceneVoice = "narrator";
     typeState.cutsceneStepCounter = 0;
 
-    cutsceneCanvas.classList.remove("hidden");
-    cutsceneImg.classList.add("hidden");
-    startCutsceneAnimation(sceneId, tone, variant);
-    renderAnimatedCutscene();
+    if (cfg && cfg.src) {
+      cutsceneImg.src = cfg.src;
+      cutsceneImg.alt = title || "Scena wydarzenia";
+      cutsceneImg.classList.remove("hidden");
+    } else {
+      cutsceneImg.removeAttribute("src");
+      cutsceneImg.classList.add("hidden");
+    }
+
+    if (cutsceneScrollAreaEl) {
+      cutsceneScrollAreaEl.scrollTop = 0;
+    }
+    if (cutsceneScrollHintEl) {
+      cutsceneScrollHintEl.classList.remove("visible");
+    }
 
     cutsceneEl.classList.remove("hidden");
   }
@@ -2017,7 +2028,7 @@
     if (!cutsceneOpen) return;
     const cb = cutsceneOnContinue;
     cutsceneOpen = false;
-    cutsceneEngine.stop();
+    cutsceneDragActive = false;
     cutsceneOnContinue = null;
     typeState.cutsceneFull = "";
     typeState.cutsceneShown = 0;
@@ -2029,17 +2040,12 @@
     }
   }
 
-  if (cutsceneReplayBtn) {
-    cutsceneReplayBtn.addEventListener("click", () => {
-      replayCutsceneAnimation();
-    });
-  }
-
   cutsceneContinueBtn.addEventListener("click", () => {
     if (!cutsceneOpen) return;
     if (typeState.cutsceneShown < typeState.cutsceneFull.length) {
       typeState.cutsceneShown = typeState.cutsceneFull.length;
       cutsceneCaptionEl.textContent = typeState.cutsceneFull;
+      updateCutsceneScrollHint();
       return;
     }
     playUiSelect();
@@ -7990,9 +7996,6 @@
     if (modalOpen && modalPortraitKey) {
       renderModalPortraits();
     }
-    if (cutsceneOpen && cutsceneAnim.active) {
-      renderAnimatedCutscene();
-    }
   }
 
   let lastTs = performance.now();
@@ -8001,7 +8004,6 @@
     lastTs = ts;
     updateBgm(dt);
     updateTypewriters(dt);
-    updateCutsceneAnimation(dt);
     update(dt);
     render();
     requestAnimationFrame(loop);

@@ -1058,7 +1058,7 @@ kbd {
   }
 }
 
-/* Pełnoekranowa scena konsekwencji / zakończenia (CG) */
+/* Pełnoekranowa scena konsekwencji / zakończenia (statyczna ilustracja + pergaminowy opis) */
 #scene-cutscene {
   position: absolute;
   inset: 0;
@@ -1073,158 +1073,199 @@ kbd {
   position: relative;
   width: min(100vw, calc(100vh * 16 / 9));
   height: min(100vh, calc(100vw * 9 / 16));
-  border: 3px solid #593242;
-  background: #08060d;
+  border: 3px solid #4a2a36;
+  background: radial-gradient(circle at 50% 42%, #1a121f 0%, #09060d 78%, #040307 100%);
   overflow: hidden;
   box-shadow: 0 0 60px rgba(0, 0, 0, 0.92);
 }
 
 #scene-cutscene[data-tone="gold"] .cutscene-stage { border-color: #9e7d34; }
 #scene-cutscene[data-tone="blue"] .cutscene-stage { border-color: #36789c; }
-#scene-cutscene[data-tone="crimson"] .cutscene-stage { border-color: #992c3e; }
+#scene-cutscene[data-tone="crimson"] .cutscene-stage { border-color: #8f293b; }
 
-#cutscene-canvas,
 #cutscene-img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
+  object-position: center;
+  image-rendering: auto;
+  display: block;
+}
+
+#cutscene-img.hidden {
+  display: none;
 }
 
 .cutscene-vignette {
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(circle at 50% 42%, transparent 38%, rgba(5, 3, 9, 0.72) 100%),
-    linear-gradient(180deg, rgba(6, 4, 10, 0.76) 0%, transparent 18%, transparent 56%, rgba(6, 4, 10, 0.95) 100%);
+  background: radial-gradient(circle at 50% 48%, transparent 52%, rgba(5, 3, 9, 0.52) 100%);
   pointer-events: none;
 }
 
-.cutscene-top-bar {
+/* Małe pole tekstowe: zawsze <= 1/3 szerokości sceny, ustawiane w pustym narożniku ilustracji */
+.cutscene-overlay-anchor {
   position: absolute;
-  top: 18px;
-  left: 24px;
-  right: 24px;
+  z-index: 3;
+  width: 31%;
+  max-width: 32.5%;
+  min-width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+#scene-cutscene[data-pos="top-right"] .cutscene-overlay-anchor {
+  top: 14px;
+  right: 16px;
+}
+
+#scene-cutscene[data-pos="top-left"] .cutscene-overlay-anchor {
+  top: 14px;
+  left: 16px;
+}
+
+#scene-cutscene[data-pos="bottom-right"] .cutscene-overlay-anchor {
+  bottom: 14px;
+  right: 16px;
+}
+
+#scene-cutscene[data-pos="bottom-left"] .cutscene-overlay-anchor {
+  bottom: 14px;
+  left: 16px;
+}
+
+.cutscene-parchment-box {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2.22 / 1;
+  background-image: url("../zdjecia_wydarzen_czerwony_kaptorek/98e08199-613a-4991-94ad-abb4074c37a0.png");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  background-position: center;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.85));
+}
+
+.cutscene-ribbon-badge {
+  position: absolute;
+  top: 4%;
+  left: 14.2%;
+  width: 22%;
+  height: 14%;
   display: flex;
   align-items: center;
-  gap: 14px;
-  z-index: 2;
+  justify-content: center;
+  font-family: "Almendra", "Apple Chancery", Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(9px, 0.82vw, 12px);
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  color: #1d120a;
+  text-shadow: 0 1px 0 rgba(255, 240, 210, 0.35);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   pointer-events: none;
 }
 
-.cutscene-badge {
-  background: #1a0f17;
-  border: 2px solid #c94659;
-  color: #ff9eaa;
-  padding: 2px 12px;
-  font-size: 20px;
-  letter-spacing: 1.8px;
-  text-transform: uppercase;
-  box-shadow: 3px 3px 0 #07050c;
+.cutscene-scroll-area {
+  position: absolute;
+  top: 22.5%;
+  bottom: 12.5%;
+  left: 10.5%;
+  right: 11.5%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 6px 6px 12px;
+  outline: none;
+  cursor: ns-resize;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 10%, #000 86%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 10%, #000 86%, transparent 100%);
 }
 
-#scene-cutscene[data-tone="gold"] .cutscene-badge {
-  background: #1f190d;
-  border-color: #d9b152;
-  color: #fce29a;
-}
-
-#scene-cutscene[data-tone="blue"] .cutscene-badge {
-  background: #0d1b24;
-  border-color: #4db8e8;
-  color: #b5e7ff;
+.cutscene-scroll-area::-webkit-scrollbar {
+  display: none;
 }
 
 .cutscene-title {
-  font-size: 32px;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-  color: #f7eedc;
-  text-shadow: 0 3px 0 #07050c;
+  font-family: "Almendra", "Apple Chancery", Georgia, serif;
+  font-style: italic;
+  font-weight: 700;
+  font-size: clamp(13px, 1.18vw, 17px);
+  line-height: 1.15;
+  letter-spacing: 0.4px;
+  color: #f8e5ba;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.96);
+  margin-bottom: 4px;
 }
 
-.cutscene-caption-box {
-  position: absolute;
-  left: 26px;
-  right: 26px;
-  bottom: 20px;
-  z-index: 2;
-  background: linear-gradient(180deg, rgba(16, 12, 24, 0.93) 0%, rgba(9, 7, 15, 0.97) 100%);
-  border: 2px solid #6b537d;
-  box-shadow:
-    inset 0 0 0 2px #090710,
-    0 10px 28px rgba(0, 0, 0, 0.85);
-  padding: 16px 22px 14px;
-}
-
-#scene-cutscene[data-tone="crimson"] .cutscene-caption-box { border-color: #9e3547; }
-#scene-cutscene[data-tone="gold"] .cutscene-caption-box { border-color: #a8863c; }
-#scene-cutscene[data-tone="blue"] .cutscene-caption-box { border-color: #3a7ea3; }
+#scene-cutscene[data-tone="crimson"] .cutscene-title { color: #ffccd3; }
+#scene-cutscene[data-tone="gold"] .cutscene-title { color: #ffe7a8; }
+#scene-cutscene[data-tone="blue"] .cutscene-title { color: #c7eeff; }
 
 .cutscene-caption-text {
-  font-size: 26px;
-  line-height: 1.28;
-  color: #f5eee0;
+  font-family: "Caveat", "Bradley Hand", "Apple Chancery", "Segoe Script", cursive;
+  font-weight: 600;
+  font-size: clamp(16px, 1.48vw, 21px);
+  line-height: 1.16;
+  color: #f4ead6;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.96);
   white-space: pre-line;
-  margin-bottom: 12px;
+  padding-bottom: 6px;
 }
 
-.cutscene-continue-row {
+.cutscene-footer-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  border-top: 2px solid rgba(255, 240, 210, 0.1);
-  padding-top: 8px;
+  gap: 8px;
+  padding: 0 8px;
 }
 
-.cutscene-asset-hint {
-  font-size: 18px;
-  color: #8c809e;
-  letter-spacing: 0.4px;
+.cutscene-scroll-hint {
+  font-family: "Caveat", "Bradley Hand", "Apple Chancery", cursive;
+  font-size: clamp(13px, 1.05vw, 16px);
+  color: rgba(242, 228, 200, 0.82);
+  text-shadow: 0 1px 4px #000;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
 }
 
-.cutscene-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.cutscene-replay-btn {
-  background: #171222;
-  border: 2px solid #6b5885;
-  color: #d6c8eb;
-  padding: 5px 12px;
-  font-family: "VT323", monospace;
-  font-size: 21px;
-  cursor: pointer;
-}
-
-.cutscene-replay-btn:hover,
-.cutscene-replay-btn:focus {
-  outline: none;
-  background: #271e38;
-  border-color: #b79de0;
-  color: #f4ecff;
+.cutscene-scroll-hint.visible {
+  opacity: 1;
 }
 
 .cutscene-continue-btn {
-  background: #221830;
-  border: 2px solid #d9b368;
-  color: #fce8b6;
-  padding: 5px 16px;
-  font-family: "VT323", monospace;
-  font-size: 22px;
+  margin-left: auto;
+  background: rgba(18, 12, 16, 0.82);
+  border: 1px solid rgba(217, 179, 104, 0.78);
+  color: #f9e6ba;
+  padding: 3px 12px;
+  font-family: "Almendra", "Apple Chancery", Georgia, serif;
+  font-size: clamp(12px, 1.05vw, 15px);
+  letter-spacing: 0.4px;
   cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.75);
+}
+
+.cutscene-continue-btn kbd {
+  font-family: "VT323", monospace;
+  font-size: 0.95em;
+  background: rgba(255, 236, 194, 0.14);
+  border: 1px solid rgba(217, 179, 104, 0.45);
+  padding: 0 4px;
+  margin-left: 3px;
 }
 
 .cutscene-continue-btn:hover,
 .cutscene-continue-btn:focus {
   outline: none;
-  background: #35254a;
+  background: rgba(44, 28, 36, 0.92);
   border-color: #ffe39e;
 }
 
