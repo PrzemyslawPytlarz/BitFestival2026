@@ -940,6 +940,18 @@
       bottomPad: 2,
       bobSplitY: 52
     },
+    kapturekWolf: {
+      type: "walk8",
+      src: `${ASSETS_ROOT}/czerwony_kapturek_w_skorze_wilka/spritesheet_walk_8dir.png`,
+      icon: `${ASSETS_ROOT}/czerwony_kapturek_w_skorze_wilka/base.png`,
+      fw: 40,
+      fh: 62,
+      frames: 4,
+      fps: 7,
+      idleFrame: 1,
+      bottomPad: 2,
+      bobSplitY: 52
+    },
     patrik: {
       type: "walk8",
       src: `${ASSETS_ROOT}/Patrik/spritesheet_walk_8dir.png`,
@@ -1711,25 +1723,13 @@
         phase: 0.35
       });
     } else if (modalPortraitKey === "kapturek") {
-      drawAvatar(rCtx, "kapturek", rx, ry, 2, {
+      const kKey = forestState && forestState.kapturekState === "devourer" ? "kapturekWolf" : "kapturek";
+      drawAvatar(rCtx, kKey, rx, ry, 2, {
         dirRow: DIR_ROW.down_left,
-        frameIdx: AVATAR_SPECS.kapturek.idleFrame,
+        frameIdx: AVATAR_SPECS[kKey].idleFrame,
         subtleBob: true,
         phase: 0.35
       });
-      if (forestState && forestState.kapturekState === "devourer") {
-        // Widoczne wilcze futro na portrecie Pożeraczki
-        rCtx.fillStyle = "#3f3c4a";
-        rCtx.fillRect(Math.round(rx - 26), Math.round(ry - 96), 52, 20);
-        rCtx.fillStyle = "#5d586b";
-        rCtx.fillRect(Math.round(rx - 22), Math.round(ry - 102), 44, 10);
-        rCtx.fillStyle = "#3f3c4a";
-        rCtx.fillRect(Math.round(rx - 18), Math.round(ry - 114), 8, 12);
-        rCtx.fillRect(Math.round(rx + 10), Math.round(ry - 114), 8, 12);
-        rCtx.fillStyle = "#b81f36";
-        rCtx.fillRect(Math.round(rx - 16), Math.round(ry - 78), 6, 10);
-        rCtx.fillRect(Math.round(rx + 10), Math.round(ry - 74), 6, 9);
-      }
     } else if (AVATAR_SPECS[modalPortraitKey]) {
       const spec = AVATAR_SPECS[modalPortraitKey];
       drawAvatar(rCtx, modalPortraitKey, rx, ry, 2, {
@@ -7463,25 +7463,14 @@
         draw: () => {
           const kx = Math.round(kf.x) - camX;
           const ky = Math.round(kf.y + 6) - camY;
-          if (isDevourer) {
-            drawPixelHalo(ctx, kx, ky - 24, 34, "rgba(184, 30, 52, 0.2)");
-          }
+          const kKey = isDevourer ? "kapturekWolf" : "kapturek";
           rect(kx - 16, ky - 5, 32, 8, "rgba(0,0,0,0.4)");
-          drawAvatar(ctx, "kapturek", kx, ky, 1.25, {
+          drawAvatar(ctx, kKey, kx, ky, 1.25, {
             dirRow: kf.dirRow,
-            frameIdx: kf.moving ? kf.animFrame : AVATAR_SPECS.kapturek.idleFrame,
+            frameIdx: kf.moving ? kf.animFrame : AVATAR_SPECS[kKey].idleFrame,
             subtleBob: !kf.moving,
             phase: 0.5
           });
-          if (isDevourer) {
-            // Widoczne zarzucone wilcze futro i krwawy akcent na ramionach towarzyszącej Pożeraczki
-            rect(kx - 15, ky - 52, 30, 12, "#45424f");
-            rect(kx - 13, ky - 56, 26, 6, "#635f70");
-            rect(kx - 11, ky - 62, 5, 7, "#45424f");
-            rect(kx + 6, ky - 62, 5, 7, "#45424f");
-            rect(kx - 9, ky - 42, 4, 6, "#a81e34");
-            rect(kx + 6, ky - 40, 4, 5, "#8f172a");
-          }
         }
       });
     }
@@ -7682,7 +7671,7 @@
         statusChips.push(renderHudChipHtml({ icon: AVATAR_SPECS.wolf.icon, text: "Wilk: Zastraszony", cls: "chip-danger" }));
       }
       if (forestState.kapturekState === "devourer") {
-        statusChips.push(renderHudChipHtml({ icon: itemIcons.wolfPelt, text: "Kapturek: Pożeraczka", cls: "chip-sin" }));
+        statusChips.push(renderHudChipHtml({ icon: AVATAR_SPECS.kapturekWolf.icon, text: "Kapturek: Pożeraczka", cls: "chip-sin" }));
       }
       if (forestState.knowsHunterPlan) {
         statusChips.push(renderHudChipHtml({ icon: itemIcons.hunterPlan, text: "Znasz plan Myśliwego", cls: "chip-truth" }));

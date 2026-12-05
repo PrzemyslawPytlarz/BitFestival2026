@@ -1292,8 +1292,12 @@
           drawBloodPool(g, 320, GROUND_Y - 2, 140, 14, 1);
           drawPixelHalo(g, 320, 144, 128, "rgba(196, 24, 52, 0.28)");
           drawGroundShadow(g, 320, GROUND_Y, 58, 10);
-          drawAvatar(g, "kapturek", 320, GROUND_Y, 2.68, { dirRow: DIR_ROW.down, frameIdx: 1 });
-          drawWolfPeltOverlay(g, 320, 92, dropP, eyesP, true);
+          if (dropP >= 0.85) {
+            drawAvatar(g, "kapturekWolf", 320, GROUND_Y, 2.68, { dirRow: DIR_ROW.down, frameIdx: 1 });
+          } else {
+            drawAvatar(g, "kapturek", 320, GROUND_Y, 2.68, { dirRow: DIR_ROW.down, frameIdx: 1 });
+            drawWolfPeltOverlay(g, 320, 92, dropP, eyesP, true);
+          }
 
           if (dT >= 0.78 && dT < 1.38) {
             drawEyeGlint(g, 310, 97, 28, "#ff2947", (dT - 0.78) / 0.6);
@@ -1520,7 +1524,7 @@
           const rushP = clamp01((t - 0.96) / 0.45);
           const ax = 170 + rushP * 265;
           const ay = GROUND_Y - Math.sin(rushP * Math.PI) * 44;
-          drawAvatar(g, ctxInfo.devourer ? "kapturek" : "wolf", ax, ay, 2.1, { dirRow: DIR_ROW.right, frameIdx: 2 });
+          drawAvatar(g, ctxInfo.devourer ? "kapturekWolf" : "wolf", ax, ay, 2.1, { dirRow: DIR_ROW.right, frameIdx: 2 });
         }
 
         // Myśliwy po prawej -> traci broń i pada na plecy!
@@ -1696,8 +1700,7 @@
           const walkP = clamp01((t - 0.22) / 0.98);
           const kX = 135 + enterP * 90 + walkP * 155;
           drawGroundShadow(g, kX, GROUND_Y, 48, 9);
-          drawAvatar(g, "kapturek", kX, GROUND_Y, 2.3, { dirRow: DIR_ROW.right, frameIdx: Math.floor(t * 6) % 4 });
-          drawWolfPeltOverlay(g, kX, 108, 1, 1, false);
+          drawAvatar(g, "kapturekWolf", kX, GROUND_Y, 2.3, { dirRow: DIR_ROW.right, frameIdx: Math.floor(t * 6) % 4 });
           drawKnifeProp(g, kX + 36, GROUND_Y - 58, slashed ? 0.7 : -0.45);
           if (t >= 0.56 && t < 1.1) {
             drawCutInEyesStrip(g, (t - 0.56) / 0.54, {
