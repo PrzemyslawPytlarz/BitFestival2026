@@ -3376,19 +3376,41 @@
       gctx.fillRect(0, 0, gw, gh);
     }
 
-    // Brukowana dróżka z mchem przed drzwiami Chatki Babci + ciepła poświata z okien
-    drawPixelHalo(gctx, FOREST_COTTAGE.x * 0.5, (FOREST_COTTAGE.y + 10) * 0.5, 62, "rgba(245, 200, 105, 0.08)");
-    for (let i = 0; i < 16; i++) {
-      const sx = (FOREST_COTTAGE.x - 16 + (rng() - 0.5) * 40) * 0.5;
-      const sy = (FOREST_COTTAGE.y - 12 + i * 11) * 0.5;
-      const sw = 7 + Math.floor(rng() * 6);
-      const sh = 4 + Math.floor(rng() * 3);
-      gctx.fillStyle = "#24211e";
-      gctx.fillRect(Math.round(sx) - 1, Math.round(sy) - 1, sw + 2, sh + 2);
-      gctx.fillStyle = i % 2 === 0 ? "#665e55" : "#544d46";
-      gctx.fillRect(Math.round(sx), Math.round(sy), sw, sh);
-      gctx.fillStyle = "#80776d";
-      gctx.fillRect(Math.round(sx) + 1, Math.round(sy), Math.max(2, sw - 2), 1);
+    // Kamienna, łagodnie wijąca się ścieżka ogrodowa przed Chatką Babci z kępkami kwiatów i mchu
+    const pathStones = [
+      [0, -4, 15, 6], [-7, 4, 11, 5], [5, 6, 10, 5], [-3, 14, 13, 6],
+      [6, 22, 11, 5], [-8, 25, 10, 5], [-1, 33, 12, 6], [4, 42, 10, 5],
+      [-6, 46, 11, 5], [0, 54, 12, 5], [-4, 63, 10, 5], [5, 67, 9, 4],
+      [-1, 74, 11, 5]
+    ];
+    for (let i = 0; i < pathStones.length; i++) {
+      const [ox, oy, sw, sh] = pathStones[i];
+      const sx = Math.round(FOREST_COTTAGE.x * 0.5 + ox - sw * 0.5);
+      const sy = Math.round(FOREST_COTTAGE.y * 0.5 + oy);
+      gctx.fillStyle = "#1d241c";
+      gctx.fillRect(sx - 1, sy - 1, sw + 2, sh + 2);
+      gctx.fillStyle = i % 3 === 0 ? "#6e665c" : i % 3 === 1 ? "#5c554d" : "#665e54";
+      gctx.fillRect(sx, sy, sw, sh);
+      gctx.fillStyle = "#8a8175";
+      gctx.fillRect(sx + 1, sy, Math.max(2, sw - 2), 1);
+      gctx.fillStyle = "#453f39";
+      gctx.fillRect(sx + 1, sy + sh - 1, Math.max(2, sw - 2), 1);
+    }
+    // Drobne rabatki z kwiatkami przy ganku i wzdłuż ścieżki
+    const gardenFlowers = [
+      [-48, -6, "#de4e5f"], [-42, -2, "#f5e6b8"], [-54, 2, "#b57edc"],
+      [44, -6, "#de4e5f"], [50, -1, "#f5e6b8"], [38, 3, "#de4e5f"],
+      [-18, 24, "#f5e6b8"], [19, 32, "#de4e5f"], [-17, 50, "#b57edc"], [18, 56, "#f5e6b8"]
+    ];
+    for (const [fx, fy, fcol] of gardenFlowers) {
+      const gx = Math.round(FOREST_COTTAGE.x * 0.5 + fx);
+      const gy = Math.round(FOREST_COTTAGE.y * 0.5 + fy);
+      gctx.fillStyle = "#2b4d2a";
+      gctx.fillRect(gx - 2, gy, 5, 3);
+      gctx.fillStyle = "#3f6e3c";
+      gctx.fillRect(gx - 1, gy - 1, 3, 2);
+      gctx.fillStyle = fcol;
+      gctx.fillRect(gx, gy - 1, 2, 2);
     }
 
     // Naturalne skupiska detali na ziemi (zamiast przypadkowych kropek!):
@@ -4232,142 +4254,268 @@
     else if (near.type === "grandma") talkToGrandmaFinal();
   }
 
-  // Pre-render wysokoszczegółowej Chatki Babci (dachówki, mur pruski, kamienny komin, okiennice, doniczki, drewno)
-  const grandmaCottageCanvas = buildPixelGridSprite(124, 134, ({ setPx, fillR }) => {
-    // Kamienny komin z cegłami i mchem
-    fillR(25, 6, 14, 34, "#4a4654");
-    fillR(26, 6, 6, 33, "#5e5a6b");
-    for (let cy = 10; cy < 38; cy += 5) {
-      fillR(25, cy, 14, 1, "#2f2c38");
-      setPx(cy % 10 === 0 ? 31 : 35, cy + 2, "#2f2c38");
+  // Pre-render baśniowej Chatki Babci (mur pruski, spiczasty szczyt z okienkiem, ganek, bluszcz, róże, beczka, płotek; 156x148 @ 2x = 312x296 px)
+  const grandmaCottageCanvas = buildPixelGridSprite(156, 148, ({ setPx, fillR, ditherR }) => {
+    // 1. Kamienny komin po lewej stronie dachu + kręty dymek
+    fillR(34, 14, 15, 38, "#4c4857");
+    fillR(35, 14, 5, 38, "#635e70");
+    fillR(44, 14, 5, 38, "#383442");
+    for (let cy = 18; cy < 48; cy += 5) {
+      fillR(34, cy, 15, 1, "#2a2733");
+      setPx(cy % 10 === 0 ? 40 : 44, cy + 2, "#2a2733");
+      setPx(cy % 10 === 0 ? 37 : 41, cy + 3, "#787287");
     }
-    fillR(23, 4, 18, 4, "#6b6678");
-    fillR(23, 4, 18, 1, "#898399");
-    setPx(24, 8, "#345c36"); setPx(25, 9, "#467848");
-    // Delikatny dymek nad kominem
-    fillR(29, 1, 5, 2, "rgba(210, 215, 230, 0.35)");
-    fillR(32, 0, 4, 2, "rgba(210, 215, 230, 0.22)");
+    // Czapa komina i ceglany wylot
+    fillR(32, 10, 19, 4, "#6b6578");
+    fillR(32, 10, 19, 1, "#8d879e");
+    fillR(33, 14, 17, 1, "#26232e");
+    fillR(37, 7, 9, 3, "#544e61");
+    fillR(38, 7, 7, 1, "#7a738a");
+    // Kępka mchu na kominie
+    setPx(34, 15, "#366338"); setPx(35, 16, "#4c824e");
+    // Delikatne kłębki dymu unoszące się nad kominem
+    fillR(39, 3, 5, 3, "rgba(220, 224, 238, 0.42)");
+    fillR(43, 1, 6, 3, "rgba(220, 224, 238, 0.30)");
+    fillR(48, 0, 5, 2, "rgba(220, 224, 238, 0.18)");
 
-    // Fundament z kamiennych bloków (równo w obrysie ściany chatki)
-    fillR(16, 110, 92, 12, "#45424d");
-    for (let fx = 16; fx < 106; fx += 10) {
-      const bw1 = Math.min(8, 107 - (fx + 1));
-      if (bw1 > 0) fillR(fx + 1, 111, bw1, 5, "#5c5866");
-      const bw2 = Math.min(7, 107 - (fx + 3));
-      if (bw2 > 0) fillR(fx + 3, 117, bw2, 4, "#504c59");
-    }
-    // Ściany z drewnianych bali i tynkowanych pól (mur pruski)
-    fillR(16, 56, 92, 55, "#4c3426");
-    for (let wy = 58; wy < 110; wy += 5) {
-      fillR(17, wy, 90, 4, wy % 10 === 0 ? "#573c2c" : "#4a3225");
-      fillR(17, wy + 4, 90, 1, "#301f16");
-    }
-    // Belki konstrukcyjne (słupy narożne i poprzeczki)
-    fillR(16, 56, 6, 56, "#362218"); fillR(17, 56, 2, 56, "#472f22");
-    fillR(102, 56, 6, 56, "#362218"); fillR(103, 56, 2, 56, "#472f22");
-    fillR(16, 78, 92, 4, "#362218");
-    fillR(16, 56, 92, 5, "#2b1a13"); // cień pod okapem
+    // 2. Niski drewniany płotek ogrodowy po obu stronach chatki
+    const drawFence = (fx, posts) => {
+      fillR(fx, 118, posts * 6 + 2, 2, "#4a3222");
+      fillR(fx, 125, posts * 6 + 2, 2, "#3b271a");
+      for (let i = 0; i < posts; i++) {
+        const px = fx + i * 6;
+        fillR(px, 112, 4, 20, "#5c3f2b");
+        fillR(px + 1, 111, 2, 1, "#78553c");
+        fillR(px + 1, 112, 1, 19, "#78553c");
+        fillR(px + 3, 113, 1, 19, "#362317");
+      }
+    };
+    drawFence(4, 3);
+    drawFence(133, 3);
 
-    // Pnący bluszcz z lewej strony chatki
-    fillR(16, 84, 5, 24, "#244726");
-    fillR(18, 90, 6, 16, "#356638");
-    setPx(21, 96, "#4c8a4f"); setPx(17, 88, "#4c8a4f"); setPx(20, 102, "#4c8a4f");
-
-    // Stos porąbanego drewna opałowego pod prawą ścianą
-    fillR(92, 104, 15, 16, "#2e1c14");
-    for (let ly = 106; ly <= 116; ly += 4) {
-      for (let lx = 93; lx <= 103; lx += 4) {
-        fillR(lx, ly, 3, 3, "#8a6244");
-        setPx(lx + 1, ly + 1, "#b58965");
+    // 3. Solidny kamienny fundament z kępkami mchu u podstawy
+    fillR(22, 118, 112, 14, "#3e3b47");
+    for (let fx = 22; fx < 132; fx += 10) {
+      const bw1 = Math.min(8, 133 - (fx + 1));
+      if (bw1 > 0) {
+        fillR(fx + 1, 119, bw1, 5, fx % 20 === 2 ? "#5e5a69" : "#524e5c");
+        fillR(fx + 1, 119, bw1, 1, "#787385");
+      }
+      const bw2 = Math.min(7, 133 - (fx + 4));
+      if (bw2 > 0) {
+        fillR(fx + 4, 126, bw2, 5, fx % 20 === 2 ? "#4d4957" : "#585463");
+        fillR(fx + 4, 126, bw2, 1, "#6d687a");
       }
     }
+    // Kępki trawy i mchu na łączeniu fundamentu z ziemią
+    fillR(23, 129, 7, 3, "#2d522f"); setPx(25, 129, "#487a4a");
+    fillR(44, 130, 5, 2, "#2d522f");
+    fillR(106, 130, 6, 2, "#2d522f"); setPx(108, 130, "#487a4a");
+    fillR(125, 129, 7, 3, "#2d522f"); setPx(128, 129, "#487a4a");
 
-    // Stromy dach z pojedynczymi rzędami łuskowych dachówek (karmazynowo-śliwkowy gont)
-    for (let ry = 10; ry <= 57; ry++) {
-      const t = (ry - 10) / 47;
-      const halfW = Math.round(28 + t * 30);
-      const x0 = 62 - halfW;
+    // 4. Ściany z baśniowego muru pruskiego (jasny kremowy tynk + ciemne dębowe belki i zastrzały)
+    fillR(22, 66, 112, 53, "#c4b499");
+    ditherR(24, 68, 108, 49, "#c4b499", "#b5a489");
+    // Ciepły cień pod okapem i przy bokach
+    fillR(22, 66, 112, 6, "#857662");
+    fillR(22, 72, 112, 2, "#a3937c");
+    fillR(22, 114, 112, 4, "#9e8e78");
+
+    // Dębowe belki szkieletowe (słupy narożne, słupy środkowe, rygle i skośne zastrzały)
+    const drawBeamV = (bx, by, bh) => {
+      fillR(bx, by, 5, bh, "#3d261a");
+      fillR(bx + 1, by, 2, bh, "#573928");
+      fillR(bx + 4, by, 1, bh, "#261710");
+    };
+    const drawBeamH = (bx, by, bw) => {
+      fillR(bx, by, bw, 4, "#3d261a");
+      fillR(bx, by, bw, 1, "#5c3d2b");
+      fillR(bx, by + 3, bw, 1, "#261710");
+    };
+    drawBeamV(22, 66, 53);
+    drawBeamV(129, 66, 53);
+    drawBeamV(57, 66, 53);
+    drawBeamV(94, 66, 53);
+    drawBeamH(22, 86, 112);
+    drawBeamH(22, 114, 112);
+    // Skośne zastrzały w narożnikach muru pruskiego
+    for (let i = 0; i < 10; i++) {
+      fillR(26 + i, 70 + i, 2, 2, "#3d261a");
+      fillR(128 - i, 70 + i, 2, 2, "#3d261a");
+    }
+
+    // 5. Główny stromy dach pokryty karmazynowo-bordowym gontem z wywiniętym okapem
+    for (let ry = 18; ry <= 67; ry++) {
+      const t = (ry - 18) / 49;
+      // Lekkie baśniowe rozszerzenie przy okapie (krzywizna dachu!)
+      const flare = t > 0.75 ? Math.pow((t - 0.75) / 0.25, 2) * 5 : 0;
+      const halfW = Math.round(32 + t * 34 + flare);
+      const x0 = 78 - halfW;
       const wRow = halfW * 2;
-      const rowBand = Math.floor((ry - 10) / 5);
-      const baseCol = ry < 24 ? "#7d313b" : ry < 40 ? "#6b2831" : "#592028";
+      const rowBand = Math.floor((ry - 18) / 5);
+      const baseCol = ry < 32 ? "#873340" : ry < 50 ? "#732935" : "#5c1f29";
       fillR(x0, ry, wRow, 1, baseCol);
-      // Pojedyncze dachówki (poziome cienie + przesunięte pionowe łączenia)
-      if ((ry - 10) % 5 === 4) {
-        fillR(x0, ry, wRow, 1, "#3b1319");
-      } else if ((ry - 10) % 5 === 0) {
-        fillR(x0 + 2, ry, wRow - 4, 1, "#943e49");
+      if ((ry - 18) % 5 === 4) {
+        fillR(x0, ry, wRow, 1, "#3b1219");
+      } else if ((ry - 18) % 5 === 0) {
+        fillR(x0 + 2, ry, wRow - 4, 1, "#a34250");
       }
       const step = 6;
       const shift = (rowBand % 2) * 3;
       for (let sx = x0 + shift; sx < x0 + wRow - 1; sx += step) {
-        setPx(sx, ry, "#40161c");
+        setPx(sx, ry, "#42151c");
       }
     }
-    // Kępki mchu na dachu i ozdobna kalenica
-    fillR(34, 9, 56, 3, "#8f3b46");
-    fillR(35, 9, 54, 1, "#ad4d5a");
-    fillR(40, 32, 6, 4, "#2f5732"); setPx(42, 33, "#487d4b");
-    fillR(76, 44, 7, 3, "#2f5732"); setPx(79, 45, "#487d4b");
-    // Belka okapowa z ząbkami
-    fillR(4, 56, 116, 4, "#3d161c");
-    fillR(6, 56, 112, 1, "#662831");
+    // Kalenica dachu z rzeźbionymi sterczynami
+    fillR(45, 16, 66, 3, "#993c4a");
+    fillR(46, 16, 64, 1, "#bd5362");
+    fillR(44, 13, 3, 5, "#5c3d2b"); setPx(45, 12, "#875c42");
+    fillR(109, 13, 3, 5, "#5c3d2b"); setPx(110, 12, "#875c42");
+    // Kępki leśnego mchu na gontach
+    fillR(42, 44, 7, 4, "#2f5732"); setPx(44, 45, "#4a824d"); setPx(47, 46, "#4a824d");
+    fillR(108, 36, 8, 4, "#2f5732"); setPx(111, 37, "#4a824d");
+    fillR(28, 58, 6, 3, "#2f5732"); setPx(30, 58, "#4a824d");
+    // Ozdobna belka okapowa
+    fillR(8, 66, 140, 4, "#3b161c");
+    fillR(10, 66, 136, 1, "#6b2934");
 
-    // Drzwi łukowe z desek, okuciami z kutego żelaza i kamiennym progiem
-    fillR(48, 76, 28, 44, "#241610");
-    fillR(50, 74, 24, 4, "#241610");
-    fillR(50, 78, 24, 40, "#3b2419");
-    fillR(52, 76, 20, 4, "#3b2419");
-    // Pionowe deski drzwi
-    fillR(56, 77, 1, 41, "#26160f");
-    fillR(62, 76, 1, 42, "#26160f");
-    fillR(68, 77, 1, 41, "#26160f");
-    // Żelazne zawiasy i mosiężna klamka
-    fillR(50, 86, 8, 2, "#2b2d36"); fillR(50, 106, 8, 2, "#2b2d36");
-    fillR(69, 97, 3, 3, "#d9b366"); setPx(70, 97, "#fff0bd");
-    // Kamienne schodki przed drzwiami
-    fillR(44, 118, 36, 5, "#6b645c");
-    fillR(46, 118, 32, 2, "#877f75");
-    fillR(42, 123, 40, 4, "#544e48");
+    // 6. Baśniowy spiczasty szczyt (lukarna) nad środkiem chatki z okienkiem na poddaszu!
+    for (let gy = 25; gy <= 66; gy++) {
+      const halfG = Math.round(((gy - 25) / 41) * 24);
+      // Ciemna dębowa deska szczytowa (bargeboard) + gont na krawędzi
+      fillR(78 - halfG - 4, gy, 4, 2, "#3d261a");
+      fillR(78 - halfG - 3, gy, 2, 1, "#694531");
+      fillR(78 + halfG, gy, 4, 2, "#3d261a");
+      fillR(78 + halfG + 1, gy, 2, 1, "#694531");
+      if (halfG > 1) {
+        fillR(78 - halfG, gy, halfG * 2, 1, gy < 32 ? "#b5a489" : "#cfc0a5");
+      }
+    }
+    // Sterczyna na czubku lukarny
+    fillR(77, 19, 2, 7, "#5c3d2b");
+    setPx(77, 18, "#8c6146"); setPx(78, 18, "#8c6146");
+    // Pozioma belka u dołu lukarny i okrągłe/łukowe okienko strychowe z ciepłym światłem
+    drawBeamH(54, 65, 48);
+    fillR(71, 43, 14, 15, "#362117");
+    fillR(73, 41, 10, 3, "#362117");
+    fillR(73, 45, 10, 11, "#f2c668");
+    fillR(75, 43, 6, 13, "#ffe49c");
+    setPx(75, 45, "#fff8db"); setPx(76, 45, "#fff8db");
+    // Krzyżowe szprosy okienka na poddaszu
+    fillR(77, 42, 2, 15, "#362117");
+    fillR(72, 49, 12, 2, "#362117");
+    fillR(70, 58, 16, 2, "#573928"); // mały parapecik
 
-    // Wisząca mosiężna latarnia nad drzwiami
-    fillR(42, 78, 5, 2, "#2b2933");
-    fillR(43, 80, 4, 6, "#f7cf74");
-    fillR(44, 81, 2, 4, "#fff2bd");
+    // 7. Pnący bluszcz z czerwonymi różami na lewej ścianie
+    fillR(22, 76, 6, 40, "#244726");
+    fillR(25, 82, 6, 28, "#336336");
+    fillR(20, 92, 5, 18, "#2a522c");
+    setPx(23, 80, "#4c8a4f"); setPx(27, 88, "#4c8a4f"); setPx(24, 102, "#4c8a4f"); setPx(28, 108, "#4c8a4f");
+    // Czerwone róże na bluszczu
+    fillR(23, 84, 2, 2, "#d93b4e"); setPx(23, 84, "#ff7a8a");
+    fillR(27, 96, 2, 2, "#d93b4e"); setPx(27, 96, "#ff7a8a");
+    fillR(23, 108, 2, 2, "#d93b4e"); setPx(23, 108, "#ff7a8a");
 
-    // Ciepłe okna ze szprosami, drewnianymi okiennicami i skrzynkami z kwiatami
+    // 8. Stos drewna opałowego pod okapkiem i dębowa beczka po prawej stronie
+    fillR(116, 108, 16, 17, "#2b1a12");
+    fillR(115, 106, 18, 2, "#5c3d2b"); // daszek na drewno
+    for (let ly = 110; ly <= 121; ly += 4) {
+      for (let lx = 117; lx <= 127; lx += 4) {
+        fillR(lx, ly, 3, 3, "#8a6244");
+        setPx(lx + 1, ly + 1, "#ba8e68");
+      }
+    }
+    // Mała dębowa beczka na deszczówkę przy prawym słupku
+    fillR(133, 114, 11, 15, "#593a27");
+    fillR(134, 113, 9, 16, "#704a32");
+    fillR(135, 114, 3, 14, "#8a5e42");
+    fillR(133, 117, 11, 2, "#323540"); // żelazne obręcze
+    fillR(133, 124, 11, 2, "#323540");
+    fillR(135, 113, 7, 2, "#4b6982"); // woda w beczce
+
+    // 9. Zadaszony ganek z łukowymi drzwiami, okuciami, latarnią i schodkami
+    // Daszek ganku nad drzwiami
+    fillR(58, 76, 40, 3, "#6e2632");
+    fillR(56, 79, 44, 4, "#541c25");
+    fillR(56, 82, 44, 2, "#361217");
+    fillR(58, 76, 40, 1, "#9c3e4d");
+    // Słupki ganku
+    fillR(59, 84, 3, 40, "#4a3021"); fillR(60, 84, 1, 40, "#6b4732");
+    fillR(94, 84, 3, 40, "#4a3021"); fillR(95, 84, 1, 40, "#6b4732");
+
+    // Drzwi łukowe z desek i okienkiem
+    fillR(65, 87, 26, 40, "#241610");
+    fillR(67, 85, 22, 4, "#241610");
+    fillR(67, 89, 22, 37, "#452a1d");
+    fillR(69, 87, 18, 4, "#452a1d");
+    // Pionowe deski i refleks drewna
+    fillR(72, 88, 1, 38, "#291810");
+    fillR(78, 87, 1, 39, "#291810");
+    fillR(84, 88, 1, 38, "#291810");
+    fillR(69, 89, 2, 36, "#573626");
+    // Malutkie ciepłe okienko w drzwiach
+    fillR(74, 92, 8, 7, "#241610");
+    fillR(75, 93, 6, 5, "#f5cc70");
+    fillR(77, 93, 2, 5, "#241610");
+    // Kute zawiasy i mosiężna klamka
+    fillR(67, 98, 7, 2, "#2b2e38"); fillR(67, 114, 7, 2, "#2b2e38");
+    fillR(84, 107, 3, 3, "#d9b366"); setPx(85, 107, "#fff2bd");
+
+    // Wisząca mosiężna latarnia na lewym słupku ganku
+    fillR(54, 86, 5, 2, "#2b2933");
+    fillR(55, 88, 4, 6, "#f7cf74");
+    fillR(56, 89, 2, 4, "#fff5c7");
+    fillR(54, 94, 6, 1, "#383442");
+
+    // Szerokie kamienne schodki przed drzwiami
+    fillR(56, 126, 44, 5, "#6e675e");
+    fillR(58, 126, 40, 2, "#8f867b");
+    fillR(53, 131, 50, 5, "#57514a");
+    fillR(55, 131, 46, 2, "#756d64");
+
+    // 10. Ciepłe okna z zielonymi okiennicami, zasłonkami i skrzynkami pełnymi kwiatów
     const drawWindow = (wx, wy, ww, wh) => {
-      // Okiennice z boku
-      fillR(wx - 5, wy, 5, wh, "#36251d");
-      fillR(wx - 4, wy + 2, 3, wh - 4, "#4a3328");
-      fillR(wx + ww, wy, 5, wh, "#36251d");
-      fillR(wx + ww + 1, wy + 2, 3, wh - 4, "#4a3328");
-      // Rama i ciepła szyba
+      // Malowane leśnozielone okiennice po bokach
+      fillR(wx - 5, wy, 5, wh, "#233d28");
+      fillR(wx - 4, wy + 2, 3, wh - 4, "#34593b");
+      setPx(wx - 3, wy + 5, "#233d28"); setPx(wx - 3, wy + 10, "#233d28");
+      fillR(wx + ww, wy, 5, wh, "#233d28");
+      fillR(wx + ww + 1, wy + 2, 3, wh - 4, "#34593b");
+      setPx(wx + ww + 2, wy + 5, "#233d28"); setPx(wx + ww + 2, wy + 10, "#233d28");
+      // Rama i ciepła szyba z lekkimi zasłonkami u góry
       fillR(wx, wy, ww, wh, "#2e1d15");
       fillR(wx + 2, wy + 2, ww - 4, wh - 4, "#f0c265");
-      fillR(wx + 4, wy + 4, ww - 8, wh - 8, "#ffe296");
-      fillR(wx + 5, wy + 5, 4, 4, "#fff6d1");
+      fillR(wx + 4, wy + 4, ww - 8, wh - 8, "#ffe49c");
+      fillR(wx + 5, wy + 5, 4, 4, "#fff8db");
+      // Czerwone zasłonki w górnych rogach okna
+      fillR(wx + 2, wy + 2, 3, 5, "#8f2c3c");
+      fillR(wx + ww - 5, wy + 2, 3, 5, "#8f2c3c");
       // Szprosy
       fillR(wx + Math.floor(ww / 2) - 1, wy + 2, 2, wh - 4, "#2e1d15");
       fillR(wx + 2, wy + Math.floor(wh / 2) - 1, ww - 4, 2, "#2e1d15");
-      // Skrzynka z kwiatkami pod parapetem
-      fillR(wx - 2, wy + wh, ww + 4, 4, "#5c3d2e");
-      fillR(wx, wy + wh - 2, ww, 2, "#2f5c33");
-      setPx(wx + 2, wy + wh - 2, "#de4e5f");
-      setPx(wx + 7, wy + wh - 3, "#f5e6b8");
-      setPx(wx + ww - 4, wy + wh - 2, "#de4e5f");
+      // Skrzynka z bujnymi kwiatami pod parapetem
+      fillR(wx - 2, wy + wh, ww + 4, 5, "#5c3d2e");
+      fillR(wx - 1, wy + wh + 1, ww + 2, 2, "#78533f");
+      fillR(wx - 1, wy + wh - 2, ww + 2, 3, "#2d5932");
+      fillR(wx + 1, wy + wh - 3, ww - 2, 2, "#3f7845");
+      setPx(wx + 1, wy + wh - 3, "#e84a5f"); setPx(wx + 2, wy + wh - 2, "#ff7a8a");
+      setPx(wx + 7, wy + wh - 4, "#fff0bd"); setPx(wx + 8, wy + wh - 3, "#f0c265");
+      setPx(wx + ww - 4, wy + wh - 3, "#e84a5f"); setPx(wx + ww - 3, wy + wh - 2, "#ff7a8a");
     };
-    drawWindow(24, 80, 16, 17);
-    drawWindow(82, 79, 18, 18);
+    drawWindow(33, 90, 16, 17);
+    drawWindow(105, 90, 16, 17);
   }, "#0a0812", 2);
 
   function drawGrandmaCottage(cx, cy) {
-    // Miękki cień chatki i okrągłe, ciepłe aureole wokół okien i latarni
-    rect(cx - 114, cy - 36, 228, 26, "rgba(0,0,0,0.44)");
+    // Miękki cień chatki i ciepłe aureole wokół okien, lukarny oraz latarni na ganku
+    rect(cx - 124, cy - 30, 248, 26, "rgba(0,0,0,0.42)");
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(grandmaCottageCanvas, cx - 124, cy - 266);
-    drawPixelHalo(ctx, cx + 58, cy - 90, 32, "rgba(255, 214, 120, 0.12)");
-    drawPixelHalo(ctx, cx - 60, cy - 88, 30, "rgba(255, 214, 120, 0.12)");
-    drawPixelHalo(ctx, cx - 36, cy - 102, 18, "rgba(255, 222, 138, 0.16)");
+    ctx.drawImage(grandmaCottageCanvas, cx - 156, cy - 282);
+    // Ciepłe światło okien bocznych, okienka na poddaszu i latarni
+    drawPixelHalo(ctx, cx - 74, cy - 86, 34, "rgba(255, 214, 120, 0.12)");
+    drawPixelHalo(ctx, cx + 70, cy - 86, 34, "rgba(255, 214, 120, 0.12)");
+    drawPixelHalo(ctx, cx, cy - 182, 22, "rgba(255, 214, 120, 0.10)");
+    drawPixelHalo(ctx, cx - 44, cy - 102, 20, "rgba(255, 224, 140, 0.16)");
   }
 
   function renderForest() {
