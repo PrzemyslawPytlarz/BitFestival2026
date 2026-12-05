@@ -677,7 +677,8 @@
           label: "Weź od niego ciężką Siekierę Drwala",
           onClick: () => {
             s.hasAxe = true;
-            s.drwal.active = false;
+            s.drwal.done = true;
+            s.drwal.invite = "Siekiera jest już u ciebie... Jeśli nic z nich nie zostało, utnij ten głód.";
             updateHud();
             openModal({
               title: "Drwal — Ciężar Żelaza",
@@ -758,6 +759,8 @@
           onClick: () => {
             s.knowsWitchTruth = true;
             s.hasOvenKey = true;
+            s.witch.done = true;
+            s.witch.invite = "Klucz jest już w twojej dłoni. Zgaś piec w Katedrze, zanim pożrą kolejnego aktora.";
             globalState.insight++;
             updateHud();
             closeModal();
@@ -870,6 +873,8 @@
           onClick: () => {
             s.hasCrow = false;
             s.jasCalmed = true;
+            s.jas.done = true;
+            s.jas.invite = "Głód znowu wraca... Idź do Katedry z Piernika, Wędrowcze. Tam wszystko się skończy.";
             globalState.corruption += 1;
             updateHud();
             closeModal();
@@ -902,6 +907,8 @@
           onClick: () => {
             s.sweetsBag--;
             s.jasCalmed = true;
+            s.jas.done = true;
+            s.jas.invite = "Słodkie nigdy nie wystarcza na długo... Spotkamy się w Katedrze z Piernika.";
             updateHud();
             openModal({
               title: "Jaś — Słodki Spokój",
@@ -1198,7 +1205,7 @@
         }
       }
 
-      if (s.drwal.active) {
+      if (s.drwal.active && !s.drwal.done) {
         const d = Math.hypot(player.x - s.drwal.x, player.y - s.drwal.y);
         if (d < 126 && d < bestDist) {
           bestDist = d;
@@ -1206,7 +1213,7 @@
         }
       }
 
-      if (s.malgosia.active) {
+      if (s.malgosia.active && !s.malgosia.done) {
         const d = Math.hypot(player.x - s.malgosia.x, player.y - s.malgosia.y);
         if (d < 124 && d < bestDist) {
           bestDist = d;
@@ -1214,7 +1221,7 @@
         }
       }
 
-      if (s.jas.active) {
+      if (s.jas.active && !s.jas.done) {
         const d = Math.hypot(player.x - s.jas.x, player.y - s.jas.y);
         if (d < 128 && d < bestDist) {
           bestDist = d;
@@ -1222,7 +1229,7 @@
         }
       }
 
-      if (s.witch.active) {
+      if (s.witch.active && !s.witch.done) {
         const d = Math.hypot(player.x - s.witch.x, player.y - s.witch.y);
         if (d < 132 && d < bestDist) {
           bestDist = d;

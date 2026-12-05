@@ -2727,8 +2727,7 @@
       discovered: false,
       description:
         "Grzbiet księgi jest ciepły jak świeżo zdarta skóra, a z otwartych kart bije zapach żywicy, wina i starej krwi. Na marginesie ktoś wydrapał ledwie widoczny, żółty znak.\n\n" +
-        "Grzech: NIECZYSTOŚĆ (Obsesja i Pochłonięcie).\n" +
-        "Wewnątrz czeka gęsty, zamglony labirynt lasu, trzy polany, drżący Zając Patrik, wygłodniały Wilk, Myśliwy o zimnych oczach, dziewczyna w szkarłatnym kapturze i Chatka Babci na krańcu mroku."
+        "Grzech: NIECZYSTOŚĆ."
     },
     {
       id: "hansel",
@@ -2742,8 +2741,7 @@
       discovered: false,
       description:
         "Z otwartej okładki sączy się ciepła, czarna melasa, a między pożółkłymi kartkami sypie się biały pył kości i słodki zapach pieczonego piernika. Pieczęć puściła — druga skaza czeka na dokończenie.\n\n" +
-        "Grzech: NIEUMIARKOWANIE (Głód i Przesyt).\n" +
-        "Wewnątrz czekają lepkie Bagna Melasy, Las Wybielonych Kości, wędrujący Drwal z zakrwawioną siekierą, płochliwy Kruk Okruchów, Duch Spalonej Czarownicy, zwabiająca Małgosia, Jaś przy Klatce i monumentalna Katedra z Piernika.",
+        "Grzech: NIEUMIARKOWANIE.",
       whisper: "Grzech: Nieumiarkowanie. Z okładki kapie gęsta, czarna melasa, a spomiędzy kart słychać mokre mlaskanie bliźniąt, które pożarły własną czarownicę. Pieczęć puści dopiero po ukończeniu Księgi I."
     },
     {
@@ -3283,16 +3281,13 @@
           r(kx, ky, 12, 7, "#0b0c0d");
           r(kx + 2, ky + 2, 7, 3, "#1f2920");
         }
-        // Co któraś deska ma wyłamaną, spróchniałą dziurę z czarną szparą pod podłogą!
+        // Co któraś deska ma delikatne pęknięcie lub ciemniejszy sęk (bez czarnych prostokątnych dziur)
         if (rng() < 0.14 && pw >= 128 && y > 310 && y < LIB_H - 90) {
-          const hx = x + 24 + Math.floor(rng() * (pw - 68));
-          const hw = 18 + Math.floor(rng() * 24);
-          r(hx, y + 6, hw, 16, "#060508");
-          r(hx + 2, y + 4, hw - 4, 20, "#050407");
-          // Poszarpane drzazgi na krawędzi dziury
-          r(hx - 4, y + 8, 5, 3, "#26211e");
-          r(hx + hw - 1, y + 14, 5, 3, "#26211e");
-          r(hx + 3, y + 23, Math.max(4, hw - 8), 2, "#1c2b1e");
+          const hx = x + 28 + Math.floor(rng() * (pw - 64));
+          const hw = 16 + Math.floor(rng() * 18);
+          r(hx, y + 13, hw, 2, "#0b0a0f");
+          r(hx + 4, y + 15, Math.max(6, hw - 8), 2, "#0e0d12");
+          r(hx + 2, y + 11, Math.max(4, hw - 6), 1, "rgba(180, 196, 165, 0.04)");
         }
         // Pionowe łączenie desek + zardzewiałe gwoździe
         r(x, y, 3, 32, "#09080c");
@@ -3305,11 +3300,12 @@
       r(0, y + 29, LIB_W, 3, "#09080c");
     }
 
-    // Rozległe plamy wilgoci, zgnilizny i pleśni wżarte w deski podłogi
-    for (let i = 0; i < 42; i++) {
+    // Bogate plamy wilgoci i pleśni na deskach podłogi (z pominięciem głównych pasów dywanów)
+    for (let i = 0; i < 36; i++) {
       const mx = 95 + rng() * (LIB_W - 190);
       const my = 290 + rng() * (LIB_H - 380);
-      drawMoldPatch(g, mx, my, 18 + rng() * 32, rng, rng() < 0.45);
+      if ((my > 596 && my < 728) || (mx > 1352 && mx < 1528 && my < 1120)) continue;
+      drawMoldPatch(g, mx, my, 16 + rng() * 26, rng, rng() < 0.42);
     }
 
     // Głęboki, wilgotny cień rzucany przez ściany na deski + zacieki pleśni przy listwach
@@ -3376,29 +3372,11 @@
           }
         }
       }
-
-      // Wyżarte dziury, rozdarcia i plamy pleśni na dywanie
-      const rotCount = Math.max(6, Math.floor((w + h) / 145));
-      for (let i = 0; i < rotCount; i++) {
-        const rx = x + 14 + rng() * Math.max(10, w - 42);
-        const ry = y + 14 + rng() * Math.max(10, h - 42);
-        if (rng() < 0.45) {
-          // Przetarta dziura odsłaniająca zgniłe deski pod spodem
-          const rw = 12 + Math.floor(rng() * 20);
-          const rh = 10 + Math.floor(rng() * 16);
-          r(rx - 2, ry - 2, rw + 4, rh + 4, "#14090d");
-          r(rx, ry, rw, rh, "#151615");
-          r(rx + 2, ry + Math.floor(rh / 2), rw - 4, 2, "#09080c");
-        } else {
-          // Wilgotna, zielonkawa plama pleśni na tkaninie
-          drawMoldPatch(g, rx + 8, ry + 8, 12 + rng() * 14, rng, false);
-        }
-      }
     }
     drawOrnateCarpet(120, 608, LIB_W - 240, 108, false);
     drawOrnateCarpet(1364, 272, 152, 836, true);
 
-    // Centralny medalion na skrzyżowaniu dywanów — zaśniedziały, popękany z zatartym Żółtym Znakiem
+    // Centralny medalion na skrzyżowaniu dywanów — czysty, bez plam i śmieci na tkaninie
     const mcx = 1440, mcy = 662;
     drawPixelHalo(g, mcx, mcy, 74, "#240e17");
     drawPixelHalo(g, mcx, mcy, 66, "#78663d");
@@ -3406,23 +3384,17 @@
     drawPixelHalo(g, mcx, mcy, 44, "#3d1926");
     drawPixelHalo(g, mcx, mcy, 38, "#8a7545");
     drawPixelHalo(g, mcx, mcy, 34, "#1d0c14");
-    // Zatarty Żółty Znak + ukośne pęknięcie przechodzące przez środek medalionu
+    // Zatarty Żółty Znak
     r(mcx - 2, mcy - 24, 4, 48, "#b09551");
     r(mcx - 18, mcy - 10, 36, 4, "#b09551");
     r(mcx - 12, mcy + 8, 24, 4, "#967e42");
     r(mcx - 18, mcy - 18, 4, 10, "#856e39");
     r(mcx + 14, mcy - 18, 4, 10, "#856e39");
     r(mcx - 4, mcy - 4, 8, 8, "#cfa95b");
-    // Pęknięcie i kępka mchu na krawędzi medalionu
-    for (let k = -26; k < 32; k += 4) {
-      r(mcx + k, mcy + Math.round(k * 0.45), 4, 2, "#0c0a0d");
-    }
-    drawMoldPatch(g, mcx - 46, mcy + 34, 14, rng, false);
-    drawMoldPatch(g, mcx + 42, mcy - 36, 12, rng, false);
 
-    // Krwawy ślad atramentu i szkarłatnych płatków prowadzący w głąb Skrzydła Zachodniego do Księgi I
+    // Krwawy ślad płatków prowadzący z krawędzi dywanu do Księgi I (zaczyna się już na deskach poniżej dywanu)
     const scarletTrail = [
-      [560, 680], [490, 720], [440, 770], [405, 830], [385, 895], [350, 960]
+      [485, 730], [440, 774], [405, 830], [385, 895], [350, 960]
     ];
     for (let i = 0; i < scarletTrail.length; i++) {
       const [tx, ty] = scarletTrail[i];
@@ -3663,40 +3635,203 @@
     r(LIB_W - 64, 270, 4, LIB_H - 318, "#252928");
     r(60, LIB_H - 52, LIB_W - 120, 4, "#252928");
 
-    // Zawilgocone, pożółkłe i nadgniłe kartki pergaminu, rozlany atrament oraz grzyby na podłodze
-    const paperSpots = [
-      [310, 695], [510, 560], [880, 740], [1160, 520], [1295, 760],
-      [1585, 535], [1760, 765], [2020, 580], [2310, 735], [2620, 560],
-      [1330, 960], [1545, 920], [450, 1080], [2440, 1090]
+    // Pełne prostokąty rysowania (AABB) wszystkich stałych mebli i dywanów — gwarancja ZERO nakładania i ucinania!
+    const boxOverlap = (a, b, pad = 4) =>
+      a.x - pad < b.x + b.w && a.x + a.w + pad > b.x && a.y - pad < b.y + b.h && a.y + a.h + pad > b.y;
+
+    const libStaticBoxes = [
+      // Dywany (poziomy i pionowy)
+      { x: 110, y: 600, w: LIB_W - 220, h: 124 },
+      { x: 1356, y: 268, w: 168, h: 852 },
+      // Wolnostojące regały (pełny obrys z 3D blatem, prawym bokiem i cieniem)
+      ...libBookshelves.map((s) => ({ x: s.x - 12, y: s.y + s.h - s.tall - 22, w: s.w + 38, h: s.tall + 34 })),
+      // Pulpity z księgami
+      ...libBooks.map((b) => ({ x: b.x - 40, y: b.y - 86, w: 80, h: 102 })),
+      // Biurko Poświęcenia, Głupiec i Krata Lochu
+      { x: libDesk.x - 82, y: libDesk.y - 82, w: 164, h: 120 },
+      { x: libFool.x - 46, y: libFool.y - 72, w: 92, h: 108 },
+      { x: libDungeon.x - 52, y: libDungeon.y - 32, w: 104, h: 66 },
+      // Wolnostojące świeczniki
+      { x: 960 - 30, y: 560 - 76, w: 60, h: 88 },
+      { x: 1920 - 30, y: 560 - 76, w: 60, h: 88 },
+      { x: 960 - 30, y: 760 - 76, w: 60, h: 88 },
+      { x: 1920 - 30, y: 760 - 76, w: 60, h: 88 },
+      { x: 1320 - 30, y: 1090 - 76, w: 60, h: 88 },
+      { x: 1560 - 30, y: 1090 - 76, w: 60, h: 88 }
     ];
+
+    // 14 zróżnicowanych, trójwymiarowych stosów zamkniętych ksiąg ustawionych CZYSTO obok regałów (zero ucinania!)
+    const rawFloorStacks = [
+      // Przy regałach ściennych (otwarte miejsca pod północną ścianą)
+      { x: 170, y: 320, variant: 4 },
+      { x: 1855, y: 320, variant: 2 },
+      // Przy wolnostojących regałach Skrzydła Zachodniego (x: 220..480 i 580..840)
+      { x: 172, y: 472, variant: 0 },
+      { x: 534, y: 472, variant: 3 },
+      { x: 896, y: 472, variant: 1 },
+      { x: 172, y: 872, variant: 2 },
+      { x: 534, y: 872, variant: 5 },
+      { x: 896, y: 872, variant: 6 },
+      // Przy wolnostojących regałach Nawy Głównej (x: 1020..1260 i 1620..1860)
+      { x: 974, y: 912, variant: 3 },
+      { x: 1316, y: 912, variant: 0 },
+      { x: 1572, y: 912, variant: 2 },
+      { x: 1916, y: 912, variant: 4 },
+      // Przy wolnostojących regałach Skrzydła Wschodniego (x: 2040..2300 i 2400..2660)
+      { x: 1992, y: 472, variant: 6 },
+      { x: 2716, y: 472, variant: 5 }
+    ];
+    const placedPropBoxes = [];
+    const floorStacks = [];
+    for (const st of rawFloorStacks) {
+      const box = { x: st.x - 30, y: st.y - 48, w: 62, h: 56 };
+      if (libStaticBoxes.some((b) => boxOverlap(box, b, 2))) continue;
+      if (placedPropBoxes.some((b) => boxOverlap(box, b, 6))) continue;
+      placedPropBoxes.push(box);
+      floorStacks.push(st);
+    }
+
+    // Wyważona liczba detali skupionych wokół regałów z pełnym sprawdzeniem AABB (zero nakładania!)
+    const rawPaperSpots = [
+      // Pod regałami przy ścianie północnej
+      [96, 294], [244, 294], [1105, 294], [1768, 294], [1928, 294], [2335, 294], [2485, 294],
+      // Wokół górnych regałów Skrzydła Zachodniego
+      [252, 502], [430, 502], [516, 400], [608, 502], [798, 502], [898, 396],
+      // Wokół dolnych regałów Skrzydła Zachodniego
+      [252, 902], [434, 902], [516, 804], [612, 902], [792, 902], [898, 800],
+      // Wokół regałów Nawy Głównej
+      [1046, 942], [1202, 942], [1306, 838], [1642, 942], [1798, 942], [1906, 838],
+      // Wokół górnych i dolnych regałów Skrzydła Wschodniego
+      [2064, 502], [2252, 502], [2344, 470], [2424, 502], [2612, 502],
+      [2064, 902], [2248, 902], [2428, 902], [2612, 902]
+    ];
+    const paperSpots = [];
+    for (const [px, py] of rawPaperSpots) {
+      const box = { x: px - 2, y: py - 4, w: 32, h: 26 };
+      if (libStaticBoxes.some((b) => boxOverlap(box, b, 4))) continue;
+      if (placedPropBoxes.some((b) => boxOverlap(box, b, 10))) continue;
+      placedPropBoxes.push(box);
+      paperSpots.push([px, py]);
+    }
     for (let i = 0; i < paperSpots.length; i++) {
       const [px, py] = paperSpots[i];
-      if (i % 3 === 0) {
-        // Nadgniła kartka z plamą wilgoci i atramentu
-        r(px + 2, py + 2, 18, 12, "rgba(0,0,0,0.42)");
-        r(px, py, 18, 12, "#8f866f");
-        r(px + 2, py + 2, 14, 8, "#a69c82");
-        r(px + 4, py + 4, 10, 2, "#4a4338");
-        r(px + 10, py + 6, 5, 4, "#223322");
-      } else if (i % 3 === 1) {
-        // Zapleśniały zwój z pękniętą pieczęcią
-        r(px + 2, py + 2, 20, 8, "rgba(0,0,0,0.42)");
-        r(px, py, 20, 8, "#877e69");
-        r(px + 2, py, 16, 4, "#9e947b");
-        r(px + 8, py + 2, 4, 4, "#751f2d");
+      const kind = i % 10;
+      if (kind === 0) {
+        // Zaklejona koperta / list z woskową pieczęcią
+        r(px + 2, py + 3, 22, 14, "rgba(0,0,0,0.44)");
+        r(px, py, 22, 14, "#8a7f68");
+        r(px + 2, py + 2, 18, 10, "#aba086");
+        r(px + 2, py + 2, 18, 2, "#c2b699");
+        r(px + 4, py + 4, 4, 2, "#736954");
+        r(px + 14, py + 4, 4, 2, "#736954");
+        r(px + 8, py + 6, 6, 5, i % 2 === 0 ? "#8c2333" : "#9c7c32");
+        r(px + 9, py + 7, 3, 2, i % 2 === 0 ? "#bd3a4e" : "#cfb05b");
+      } else if (kind === 1) {
+        // Zamknięta księga 3D leżąca grzbietem do przodu (orientacja pozioma ze złotymi prążkami)
+        r(px + 2, py + 10, 26, 9, "rgba(0,0,0,0.46)");
+        r(px + 3, py, 22, 3, "#5d8254");
+        r(px + 2, py + 3, 22, 4, "#44613d");
+        r(px, py + 7, 22, 3, "#44613d");
+        r(px + 8, py + 3, 6, 3, "#c9a555");
+        r(px, py + 10, 22, 6, "#2c4027");
+        r(px + 1, py + 11, 20, 2, "#3c5736");
+        r(px + 4, py + 10, 2, 6, "#cfa959");
+        r(px + 16, py + 10, 2, 6, "#cfa959");
+        r(px + 22, py + 6, 4, 9, "#dcd0b4");
+        r(px + 23, py + 7, 2, 7, "#b5a78b");
+      } else if (kind === 2) {
+        // Przewiązany wstążką zwój pergaminu z wystającymi końcówkami
+        r(px + 2, py + 3, 24, 10, "rgba(0,0,0,0.45)");
+        r(px, py + 1, 4, 8, "#6e6552");
+        r(px + 20, py + 1, 4, 8, "#6e6552");
+        r(px + 2, py, 20, 9, "#998f76");
+        r(px + 2, py, 20, 3, "#b8ad91");
+        r(px + 10, py, 4, 9, "#6e2636");
+        r(px + 11, py + 8, 2, 4, "#8c3346");
+        r(px + 13, py + 8, 2, 3, "#6e2636");
+      } else if (kind === 3) {
+        // Kartka pergaminu + przewrócony kałamarz i gęsie pióro
+        r(px + 2, py + 2, 18, 14, "rgba(0,0,0,0.4)");
+        r(px, py, 18, 14, "#968c74");
+        r(px + 2, py + 2, 14, 10, "#aba187");
+        r(px + 4, py + 4, 9, 2, "#3f3830");
+        r(px + 4, py + 8, 6, 2, "#3f3830");
+        r(px + 19, py + 4, 6, 7, "#242938");
+        r(px + 20, py + 2, 4, 2, "#4a536b");
+        r(px + 15, py - 3, 3, 3, "#d9d2c3");
+        r(px + 17, py - 1, 3, 3, "#bfb7a6");
+        r(px + 19, py + 1, 2, 3, "#8a8274");
+      } else if (kind === 4) {
+        // Podarta, nadpalona mapa / schemat z czerwonym znakiem
+        r(px + 2, py + 2, 22, 16, "rgba(0,0,0,0.44)");
+        r(px, py, 20, 15, "#8f8368");
+        r(px + 2, py + 2, 16, 11, "#a69879");
+        r(px + 16, py + 11, 5, 5, "#241d1a");
+        r(px + 4, py + 6, 10, 2, "#594e3e");
+        r(px + 8, py + 3, 2, 8, "#594e3e");
+        r(px + 11, py + 4, 4, 4, "#8c2b3b");
+      } else if (kind === 5) {
+        // Dwie rozsunięte kartki pergaminu
+        r(px + 2, py + 2, 15, 11, "rgba(0,0,0,0.4)");
+        r(px, py, 15, 11, "#827a66");
+        r(px + 2, py + 2, 11, 7, "#968d76");
+        r(px + 11, py + 7, 16, 11, "rgba(0,0,0,0.4)");
+        r(px + 9, py + 5, 16, 11, "#998f78");
+        r(px + 11, py + 7, 12, 7, "#b0a58b");
+        r(px + 13, py + 9, 8, 2, "#4d4539");
+      } else if (kind === 6) {
+        // Zamknięta, ciepła skórzana księga 3D w orientacji pionowej (grzbiet z lewej, jasne kartki z przodu)
+        r(px + 3, py + 11, 24, 9, "rgba(0,0,0,0.45)");
+        const cTop = i % 2 === 0 ? "#8a3646" : "#3d6685";
+        const cHi = i % 2 === 0 ? "#ab485a" : "#5284a8";
+        const cSh = i % 2 === 0 ? "#59202b" : "#274359";
+        r(px + 4, py, 20, 3, cHi);
+        r(px + 2, py + 3, 20, 4, cTop);
+        r(px, py + 7, 20, 4, cTop);
+        r(px + 8, py + 4, 6, 3, "#d4ae5e");
+        r(px, py + 11, 20, 5, "#dfd3b8");
+        r(px, py + 11, 20, 1, cSh);
+        r(px, py + 15, 20, 1, cSh);
+        r(px + 2, py + 13, 16, 1, "#b5a78d");
+        r(px + 9, py + 11, 3, 5, "#d4ae5e");
+        r(px + 20, py + 7, 4, 8, cSh);
+      } else if (kind === 7) {
+        // Pognieciona notatka ze szpilką i okruchem wosku
+        r(px + 2, py + 2, 16, 15, "rgba(0,0,0,0.42)");
+        r(px + 1, py, 14, 14, "#8c826b");
+        r(px + 3, py + 2, 10, 10, "#a69b80");
+        r(px + 10, py + 1, 5, 4, "#6e6552");
+        r(px + 5, py + 5, 6, 2, "#474036");
+        r(px + 5, py + 8, 5, 2, "#474036");
+        r(px + 16, py + 10, 4, 3, "#7a2330");
+      } else if (kind === 8) {
+        // Przewrócony mosiężny świecznik z zastygłą kałużą wosku i złamaną świecą
+        r(px + 1, py + 5, 24, 9, "rgba(0,0,0,0.44)");
+        r(px, py + 2, 5, 9, "#99763b"); // podstawa świecznika na boku
+        r(px + 1, py + 3, 3, 7, "#cfa557");
+        r(px + 5, py + 5, 8, 3, "#b58d45"); // trzon
+        r(px + 13, py + 4, 8, 5, "#e3d9c3"); // leżąca świeca
+        r(px + 13, py + 4, 8, 2, "#f5ecd9");
+        r(px + 20, py + 6, 6, 4, "#cfc4ab"); // zastygły wosk
+        r(px + 21, py + 5, 2, 1, "#2b2520"); // spalony knot
       } else {
-        // Rozdarte kartki i czarna plama atramentu
-        drawPixelHalo(g, px + 8, py + 6, 12, "rgba(8, 7, 12, 0.55)");
-        r(px, py, 14, 10, "#857c68");
-        r(px + 10, py + 6, 14, 10, "#998f76");
-        r(px + 12, py + 9, 8, 2, "#474036");
+        // Dwa skrzyżowane, związane rzemieniem zwoje pergaminu
+        r(px + 2, py + 6, 24, 10, "rgba(0,0,0,0.44)");
+        r(px, py + 4, 22, 6, "#8c826b");
+        r(px + 1, py + 4, 20, 2, "#aba086");
+        r(px + 4, py, 20, 6, "#a69b80");
+        r(px + 5, py, 18, 2, "#c4b89b");
+        r(px + 11, py, 4, 10, "#5e3627"); // skórzany rzemień
+        r(px + 12, py + 2, 2, 6, "#854f3a");
       }
     }
 
-    // 2. Pre-render zbutwiałych wolnostojących regałów (pleśń, pęknięcia, pajęczyny, zaśniedziałe tabliczki)
+    // 2. Pre-render wolnostojących regałów w perspektywie 3/4 (widoczny blat górny, boczna głębia, wgłębione półki 3D)
     for (const s of libBookshelves) {
-      const cw = s.w + 20;
-      const ch = s.tall + 24;
+      const topDepth = 14;
+      const sideDepth = 8;
+      const cw = s.w + 24 + sideDepth;
+      const ch = s.tall + 24 + topDepth;
       const sc = document.createElement("canvas");
       sc.width = cw;
       sc.height = ch;
@@ -3706,46 +3841,84 @@
         sg.fillStyle = c;
         sg.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
       };
-      sr(2, s.tall - 2, s.w + 16, 18, "rgba(0,0,0,0.52)");
-      sr(8, 2, s.w + 4, s.tall + 4, OUT);
-      sr(10, 8, s.w, s.tall - 4, "#21191e");
-      sr(18, 16, s.w - 16, s.tall - 22, "#0d0a0e");
+
+      // Cień rzucany na podłogę z przesunięciem 3D (w prawo i w dół)
+      sr(8, topDepth + s.tall - 2, s.w + 18 + sideDepth, 20, "rgba(0,0,0,0.52)");
+      sr(14, topDepth + s.tall + 12, s.w + 12 + sideDepth, 8, "rgba(0,0,0,0.28)");
+
+      // Zewnętrzny obrys 3D bryły regału (przód + górny blat + prawy bok)
+      sr(8, topDepth + 2, s.w + 4 + sideDepth, s.tall + 4, OUT);
+
+      // Górna płaszczyzna blatu 3D (widoczna z góry w perspektywie 3/4)
+      for (let ty = 0; ty < topDepth; ty++) {
+        const shift = Math.round(((topDepth - ty) / topDepth) * sideDepth);
+        const col = ty < 3 ? "#4a3840" : ty < 9 ? "#3a2c33" : "#2f2329";
+        sr(6 + shift, ty + 1, s.w + 10, 1, OUT);
+        sr(7 + shift, ty + 2, s.w + 8, 1, col);
+      }
+      // Słoje i kurz na górnym blacie regału
+      sr(16, 4, s.w - 10, 2, "rgba(255, 240, 220, 0.06)");
+      sr(24, 9, s.w - 28, 2, "rgba(0, 0, 0, 0.2)");
+
+      // Prawa boczna ściana regału (głębia 3D w cieniu!)
+      for (let sy = 0; sy < s.tall; sy++) {
+        sr(10 + s.w, topDepth + 6 + sy, sideDepth, 1, sy < 10 ? "#1f171c" : "#161114");
+      }
+      sr(10 + s.w, topDepth + 8, 2, s.tall - 4, "#2b2026");
+      sr(10 + s.w + sideDepth - 2, topDepth + 8, 2, s.tall - 4, "#0b080c");
+
+      // Przednia fasada regału
+      sr(10, topDepth + 8, s.w, s.tall - 4, "#21191e");
+      sr(18, topDepth + 16, s.w - 16, s.tall - 22, "#0b080d");
+      // Wewnętrzne boczne ścianki wnęki (dodatkowa głębia 3D w środku półek!)
+      sr(18, topDepth + 16, 4, s.tall - 22, "#191217");
+      sr(18 + s.w - 20, topDepth + 16, 4, s.tall - 22, "#140e12");
+
       // Zawilgocone pilastry regału
-      sr(12, 14, 5, s.tall - 18, "#30252b");
-      sr(12, 14, 2, s.tall - 18, "#3d3036");
-      sr(10 + s.w - 7, 14, 5, s.tall - 18, "#30252b");
-      sr(10 + s.w - 7, 14, 2, s.tall - 18, "#3d3036");
-      // Zbutwiały górny gzyms
-      sr(4, 2, s.w + 12, 13, OUT);
-      sr(6, 4, s.w + 8, 10, "#33262c");
-      sr(6, 4, s.w + 8, 3, "#47373e");
+      sr(12, topDepth + 14, 5, s.tall - 18, "#30252b");
+      sr(12, topDepth + 14, 2, s.tall - 18, "#45363e");
+      sr(10 + s.w - 7, topDepth + 14, 5, s.tall - 18, "#30252b");
+      sr(10 + s.w - 7, topDepth + 14, 2, s.tall - 18, "#45363e");
+
+      // Rzeźbiony górny gzyms (przednia krawędź blatu)
+      sr(4, topDepth + 2, s.w + 12, 13, OUT);
+      sr(6, topDepth + 4, s.w + 8, 10, "#382a30");
+      sr(6, topDepth + 4, s.w + 8, 3, "#54414a");
       for (let dx = 12; dx < s.w + 4; dx += 12) {
-        if (rng() > 0.22) sr(dx, 14, 6, 3, "#261c21");
+        if (rng() > 0.22) sr(dx, topDepth + 14, 6, 3, "#261c21");
       }
       // Zaśniedziała, zieleniejąca tabliczka mosiężna
-      const mx = Math.floor(cw / 2);
-      sr(mx - 18, 5, 36, 8, "#4f472c");
-      sr(mx - 16, 6, 32, 6, "#786c43");
-      sr(mx - 12, 8, 24, 2, "#384534");
+      const mx = Math.floor((s.w + 20) / 2);
+      sr(mx - 18, topDepth + 5, 36, 8, "#4f472c");
+      sr(mx - 16, topDepth + 6, 32, 6, "#786c43");
+      sr(mx - 12, topDepth + 8, 24, 2, "#384534");
       // Omszały dolny cokół
-      sr(8, s.tall - 6, s.w + 4, 10, "#261e22");
-      sr(10, s.tall - 6, s.w, 2, "#383633");
+      sr(8, topDepth + s.tall - 6, s.w + 4, 10, "#261e22");
+      sr(10, topDepth + s.tall - 6, s.w, 2, "#423d39");
 
-      drawShelfRowsToCtx(sg, 18, 4, s.rows, 52, 44, s.w - 16);
+      drawShelfRowsToCtx(sg, 18, topDepth + 4, s.rows, 52, 44, s.w - 16);
+
+      // Głębokie cienie pod każdą półką i górnym gzymsem (wzmacniają efekt 3D wnęk!)
+      sr(18, topDepth + 16, s.w - 16, 6, "rgba(0, 0, 0, 0.45)");
+      for (let rIdx = 0; rIdx < 3; rIdx++) {
+        const shelfTopY = topDepth + 4 + (rIdx + 1) * 52;
+        sr(18, shelfTopY - 2, s.w - 16, 2, "#4f3e46"); // jasna górna krawędź półki 3D
+        sr(18, shelfTopY + 6, s.w - 16, 5, "rgba(0, 0, 0, 0.42)"); // cień rzucany w dół
+      }
 
       // Pajęczyny i nalot pleśni na wolnostojących regałach
-      drawCobweb(sg, 18, 16, 22, 1, 1);
-      drawCobweb(sg, s.w + 2, 16, 20, -1, 1);
-      drawMoldPatch(sg, 28, s.tall - 10, 16, rng, false);
-      drawMoldPatch(sg, s.w - 12, s.tall - 8, 14, rng, false);
-      // Zacieki z góry na boku regału
-      sr(12, 24, 5, 42 + Math.floor(rng() * 50), "rgba(26, 48, 30, 0.5)");
-      sr(10 + s.w - 7, 90, 5, 60, "rgba(26, 48, 30, 0.45)");
+      drawCobweb(sg, 18, topDepth + 16, 22, 1, 1);
+      drawCobweb(sg, s.w + 2, topDepth + 16, 20, -1, 1);
+      drawMoldPatch(sg, 28, topDepth + s.tall - 10, 16, rng, false);
+      drawMoldPatch(sg, s.w - 12, topDepth + s.tall - 8, 14, rng, false);
+      sr(12, topDepth + 24, 5, 42 + Math.floor(rng() * 50), "rgba(26, 48, 30, 0.5)");
+      sr(10 + s.w - 7, topDepth + 90, 5, 60, "rgba(26, 48, 30, 0.45)");
 
       s.canvas = sc;
+      s.topDepth = topDepth;
     }
 
-    // 3. Ręcznie pikselowane wolnostojące kute świeczniki i stosy ksiąg na podłodze
+    // 3. Ręcznie pikselowane wolnostojące kute świeczniki oraz 7 RÓŻNYCH, trójwymiarowych stosów ksiąg na podłodze!
     const CANDELABRA_ART = [
       "......f.......",
       ".....fF.......",
@@ -3777,29 +3950,101 @@
       3
     );
 
-    const FLOOR_STACK_ART = [
-      "....rrrrrrrr..",
-      "...rRpppppppr.",
-      "...rrrrrrrrrr.",
-      ".bbbbbbbbbbb..",
-      "bBppppppppppb.",
-      "bbbbbbbbbbbbb.",
-      "..ggggggggggg.",
-      ".gGpppppppppg.",
-      ".gggggggggggg."
-    ];
-    const floorStackCanvas = renderLibAscii(
-      FLOOR_STACK_ART,
-      {
-        r: "#6e2230", R: "#993446",
-        b: "#2a4161", B: "#42638f",
-        g: "#3a5232", G: "#567849",
-        p: "#ded2b8"
-      },
-      3
-    );
+    // Generator 3D książek w perspektywie 3/4 (widoczna górna okładka, przednie kartki/grzbiet, prawy bok z głębią)
+    function build3DBookStackCanvas(variantIdx) {
+      return buildPixelGridSprite(30, 26, ({ setPx, fillR }) => {
+        // Pomocnik rysujący pojedynczą książkę 3D (górna okładka z perspektywą + przód kartek + prawy bok)
+        const drawBook3D = (x, y, w, d, h, cover, hi, shade, spineLeft = true, clasp = false) => {
+          // Górna okładka (równoległobok 3/4)
+          for (let row = 0; row < d; row++) {
+            const sx = x + (d - 1 - row);
+            fillR(sx, y + row, w, 1, row === 0 ? hi : cover);
+            if (spineLeft) setPx(sx, y + row, shade);
+          }
+          // Złote zdobienie na środku górnej okładki
+          if (w >= 11 && d >= 5) {
+            fillR(x + Math.floor(d / 2) + Math.floor(w / 2) - 2, y + Math.floor(d / 2), 4, 1, "#c7a158");
+          }
+          // Przednia krawędź (kartki z paskami albo grzbiet)
+          const fy = y + d;
+          fillR(x, fy, w, h, spineLeft ? "#d4c7ab" : cover);
+          fillR(x, fy, w, 1, shade);
+          fillR(x, fy + h - 1, w, 1, shade);
+          if (spineLeft) {
+            fillR(x, fy, 2, h, shade);
+            if (h >= 4) fillR(x + 2, fy + 2, w - 3, 1, "#b0a287");
+          }
+          // Prawy bok 3D książki (w cieniu, cofający się w głąb)
+          for (let row = 0; row < d; row++) {
+            const bx = x + w + row;
+            const by = fy - row;
+            fillR(bx, by, 1, h, row === 0 ? shade : "#1a131c");
+            if (h >= 3 && row > 0 && row < d - 1) {
+              setPx(bx, by + 1, spineLeft ? "#9c8f76" : shade);
+            }
+          }
+          if (clasp) {
+            fillR(x + Math.floor(w / 2), fy, 2, h, "#cfa659");
+          }
+        };
 
-    // Pozycje wolnostojących świeczników i stosików ksiąg (z dala od przejść i kolizji)
+        if (variantIdx === 0) {
+          // 2 grube tomy (bordowy + granatowy) z wystającą czerwoną wstążką
+          drawBook3D(3, 13, 16, 6, 4, "#2a3f5c", "#3f5f8a", "#192638", true, true);
+          drawBook3D(5, 7, 14, 5, 4, "#6e2230", "#993446", "#42131c", true, false);
+          fillR(11, 13, 2, 5, "#b82c40"); setPx(12, 18, "#e0485e");
+        } else if (variantIdx === 1) {
+          // 4 wysokie, nierówno ułożone tomy + mała dogasająca świeczka na szczycie
+          drawBook3D(2, 16, 17, 5, 3, "#3b4f34", "#54704a", "#23301f", true, false);
+          drawBook3D(4, 12, 15, 5, 3, "#543866", "#785291", "#332140", false, false);
+          drawBook3D(3, 8, 14, 5, 3, "#7a582e", "#a67940", "#4a341a", true, false);
+          drawBook3D(6, 5, 11, 4, 3, "#2b5250", "#3f7572", "#193332", true, false);
+          // Ogarek świeczki na samej górze
+          fillR(12, 2, 3, 4, "#e6dcc8");
+          setPx(13, 1, "#f7c459"); setPx(13, 0, "#fff2b3");
+        } else if (variantIdx === 2) {
+          // Solidny, stabilny stos 3 zamkniętych ksiąg 3D leżących równo jedna na drugiej (zielona, granatowa, bordowa)
+          drawBook3D(2, 16, 17, 6, 4, "#36543a", "#4e7a54", "#1f3322", true, false);
+          drawBook3D(3, 12, 15, 5, 4, "#2a3f5c", "#3f5f8a", "#192638", false, false);
+          drawBook3D(4, 7, 13, 5, 4, "#7a2a38", "#a63d4f", "#47161f", true, true);
+        } else if (variantIdx === 3) {
+          // 3 księgi (indygo, wino, ochra) równo ułożone + zwinięty zwój na górnej okładce
+          drawBook3D(2, 15, 16, 6, 3, "#2d3b59", "#435782", "#1a2336", true, false);
+          drawBook3D(4, 11, 14, 5, 3, "#70323e", "#994757", "#451c24", true, false);
+          drawBook3D(3, 7, 13, 5, 3, "#6e5a33", "#967b47", "#42351d", false, false);
+          // Zwój leżący w poprzek na wierzchu
+          fillR(6, 6, 12, 3, "#d9ccb2");
+          fillR(6, 6, 12, 1, "#f0e5ce");
+          fillR(11, 6, 2, 3, "#8c2636");
+        } else if (variantIdx === 4) {
+          // 2 ciężkie, okute mosiądzem foliały (czarno-złoty i karmazynowy)
+          drawBook3D(2, 13, 18, 6, 5, "#262333", "#3e3952", "#14121c", true, true);
+          drawBook3D(4, 7, 16, 5, 4, "#66202c", "#8f2e3f", "#3d121a", true, true);
+        } else if (variantIdx === 5) {
+          // 2 książki ułożone płasko + trzecia mniejsza oparta ukośnie z boku
+          drawBook3D(2, 15, 14, 5, 3, "#2b4f4d", "#3e7370", "#18302f", true, false);
+          drawBook3D(3, 10, 12, 5, 4, "#7a4431", "#a65e44", "#4a271b", true, false);
+          // Oparta książka po prawej
+          fillR(20, 10, 4, 11, "#4e3366");
+          fillR(21, 10, 2, 11, "#6f4a91");
+          fillR(24, 11, 2, 10, "#d4c7ab");
+        } else {
+          // 3 smukłe tomy (oliwkowy, granat, śliwka) z małą mosiężną klepsydrą na górze
+          drawBook3D(2, 16, 16, 5, 3, "#4a5233", "#697549", "#2c301e", true, false);
+          drawBook3D(4, 12, 15, 5, 3, "#2e3d59", "#455b85", "#1a2336", true, false);
+          drawBook3D(5, 8, 13, 5, 3, "#612c42", "#8a405f", "#381826", true, false);
+          // Mini klepsydra na górnej książce
+          fillR(11, 3, 5, 1, "#cfa659");
+          fillR(11, 8, 5, 1, "#cfa659");
+          fillR(12, 4, 3, 2, "#a3c9e0");
+          setPx(13, 6, "#e8c87a");
+          fillR(12, 7, 3, 1, "#e8c87a");
+        }
+      }, OUT, 2);
+    }
+    const floorStackCanvases = Array.from({ length: 7 }, (_, i) => build3DBookStackCanvas(i));
+
+    // Pozycje wolnostojących świeczników (floorStacks zdefiniowane wyżej przed sprawdzaniem odstępów detali)
     const candelabras = [
       { x: 960, y: 560 },
       { x: 1920, y: 560 },
@@ -3807,16 +4052,6 @@
       { x: 1920, y: 760 },
       { x: 1320, y: 1090 },
       { x: 1560, y: 1090 }
-    ];
-
-    const floorStacks = [
-      { x: 192, y: 468 },
-      { x: 868, y: 468 },
-      { x: 192, y: 868 },
-      { x: 992, y: 908 },
-      { x: 1888, y: 908 },
-      { x: 2688, y: 468 },
-      { x: 2688, y: 868 }
     ];
 
     // 4. Pre-render szczegółowego Biurka Poświęcenia z wagą, łańcuszkami, świecami i księgą
@@ -3910,7 +4145,7 @@
       });
     }
 
-    return { bg, deskCanvas, candelabraCanvas, floorStackCanvas, candelabras, floorStacks };
+    return { bg, deskCanvas, candelabraCanvas, floorStackCanvases, candelabras, floorStacks };
   }
 
   const libAssets = buildLibraryAssets();
@@ -3931,7 +4166,7 @@
         sortY: s.y + s.h,
         draw: () => {
           const sx = s.x - 10 - camX;
-          const sy = s.y + s.h - s.tall - 6 - camY;
+          const sy = s.y + s.h - s.tall - (s.topDepth || 0) - 6 - camY;
           ctx.imageSmoothingEnabled = false;
           ctx.drawImage(s.canvas, sx, sy);
         }
@@ -3955,16 +4190,17 @@
       });
     }
 
-    // Stosiki książek przy narożnikach regałów
+    // Zróżnicowane, trójwymiarowe stosy książek przy narożnikach regałów
     for (const st of libAssets.floorStacks) {
       items.push({
         sortY: st.y,
         draw: () => {
           const sx = Math.round(st.x) - camX;
           const sy = Math.round(st.y) - camY;
-          rect(sx - 22, sy - 4, 44, 8, "rgba(0,0,0,0.4)");
+          const stackCanvas = libAssets.floorStackCanvases[st.variant % libAssets.floorStackCanvases.length];
+          rect(sx - 24, sy - 6, 52, 10, "rgba(0,0,0,0.44)");
           ctx.imageSmoothingEnabled = false;
-          ctx.drawImage(libAssets.floorStackCanvas, sx - 24, sy - 30);
+          ctx.drawImage(stackCanvas, sx - 28, sy - 46);
         }
       });
     }
@@ -5591,7 +5827,8 @@
                       label: "Zachowaj chłodny spokój i przyjmij jego Strzelbę",
                       onClick: () => {
                         fs.hasRifle = true;
-                        fs.hunter.active = false;
+                        fs.hunter.done = true;
+                        fs.hunter.invite = "Zobaczymy się na progu starej chatki — wtedy rozstrzygniemy, kto kogo przeżyje.";
                         updateHud();
                         openModal({
                           title: "Myśliwy — Zimne Żelazo",
@@ -5620,7 +5857,8 @@
                       {
                         label: "Odejdź, zachowując tę wiedzę (Wgląd +1)",
                         onClick: () => {
-                          fs.hunter.active = false;
+                          fs.hunter.done = true;
+                          fs.hunter.invite = "Zejdź mi z oczu, zanim zmienię zdanie.";
                           closeModal();
                         }
                       }
@@ -5630,7 +5868,8 @@
               {
                 label: "Wycofaj się w milczeniu — wiesz już dość",
                 onClick: () => {
-                  fs.hunter.active = false;
+                  fs.hunter.done = true;
+                  fs.hunter.invite = "Wiesz już dość, wędrowcze. Idź swoją ścieżką.";
                   closeModal();
                 }
               }
@@ -5645,7 +5884,8 @@
         label: "Przyjmij od niego Strzelbę bez zadawania pytań",
         onClick: () => {
           fs.hasRifle = true;
-          fs.hunter.active = false;
+          fs.hunter.done = true;
+          fs.hunter.invite = "Lufa budzi posłuszeństwo albo szaleństwo. Do zobaczenia pod chatką.";
           updateHud();
           openModal({
             title: "Myśliwy — Dar Przemocy",
@@ -5814,7 +6054,8 @@
       label: "Zostaw go własnemu głodowi i odejdź w gęstwinę",
       onClick: () => {
         fs.wolfState = "wild";
-        fs.wolf.active = false;
+        fs.wolf.done = true;
+        fs.wolf.invite = "Głód wciąż rozrywa mi żebra... Jeśli pójdziesz do środka lasu, nie będę czekał.";
         updateHud();
         closeModal();
       }
@@ -6463,7 +6704,7 @@
       }
     }
 
-    if (fs.hunter.active) {
+    if (fs.hunter.active && !fs.hunter.done) {
       const d = Math.hypot(player.x - fs.hunter.x, player.y - fs.hunter.y);
       if (d < bestDist) {
         bestDist = d;
@@ -6471,7 +6712,7 @@
       }
     }
 
-    if (fs.wolf.active) {
+    if (fs.wolf.active && !fs.wolf.done) {
       const d = Math.hypot(player.x - fs.wolf.x, player.y - fs.wolf.y);
       if (d < bestDist) {
         bestDist = d;
@@ -6479,7 +6720,7 @@
       }
     }
 
-    if (fs.kapturek.active) {
+    if (fs.kapturek.active && !fs.kapturek.done) {
       const d = Math.hypot(player.x - fs.kapturek.x, player.y - fs.kapturek.y);
       if (d < bestDist) {
         bestDist = d;
@@ -6535,246 +6776,271 @@
     else if (near.type === "grandma") talkToGrandmaFinal();
   }
 
-  // Pre-render baśniowej Chatki Babci (mur pruski, spiczasty szczyt z okienkiem, ganek, bluszcz, róże, beczka, płotek; 156x148 @ 2x = 312x296 px)
-  const grandmaCottageCanvas = buildPixelGridSprite(156, 148, ({ setPx, fillR, ditherR }) => {
-    // 1. Kamienny komin po lewej stronie dachu + kręty dymek
-    fillR(34, 14, 15, 38, "#4c4857");
-    fillR(35, 14, 5, 38, "#635e70");
-    fillR(44, 14, 5, 38, "#383442");
-    for (let cy = 18; cy < 48; cy += 5) {
-      fillR(34, cy, 15, 1, "#2a2733");
-      setPx(cy % 10 === 0 ? 40 : 44, cy + 2, "#2a2733");
-      setPx(cy % 10 === 0 ? 37 : 41, cy + 3, "#787287");
+  // Pre-render baśniowej Chatki Babci w perspektywie 3/4 3D (front + widoczna ściana boczna, głębia dachu, lukarna z cieniem, ganek 3D; 168x152 @ 2x = 336x304 px)
+  const grandmaCottageCanvas = buildPixelGridSprite(168, 152, ({ setPx, fillR, ditherR }) => {
+    const FX0 = 20; // lewa krawędź frontu
+    const FX1 = 122; // prawa krawędź frontu (szer. 102)
+    const FW = FX1 - FX0;
+    const SIDE_D = 24; // głębokość widocznej prawej ściany 3D
+    const MID = 71; // środek fasady frontowej
+
+    // 1. Kamienny komin 3D (jasny front + ciemniejszy prawy bok) + dymek
+    fillR(34, 15, 13, 38, "#4c4857");
+    fillR(35, 15, 5, 38, "#666173");
+    fillR(47, 13, 5, 38, "#312d3b"); // prawy bok 3D komina
+    for (let cy = 19; cy < 48; cy += 5) {
+      fillR(34, cy, 13, 1, "#2a2733");
+      fillR(47, cy - 2, 5, 1, "#1e1b26");
+      setPx(cy % 10 === 0 ? 39 : 43, cy + 2, "#2a2733");
     }
-    // Czapa komina i ceglany wylot
-    fillR(32, 10, 19, 4, "#6b6578");
-    fillR(32, 10, 19, 1, "#8d879e");
-    fillR(33, 14, 17, 1, "#26232e");
-    fillR(37, 7, 9, 3, "#544e61");
-    fillR(38, 7, 7, 1, "#7a738a");
-    // Kępka mchu na kominie
-    setPx(34, 15, "#366338"); setPx(35, 16, "#4c824e");
-    // Delikatne kłębki dymu unoszące się nad kominem
-    fillR(39, 3, 5, 3, "rgba(220, 224, 238, 0.42)");
-    fillR(43, 1, 6, 3, "rgba(220, 224, 238, 0.30)");
-    fillR(48, 0, 5, 2, "rgba(220, 224, 238, 0.18)");
+    // Czapa 3D komina
+    fillR(32, 11, 17, 4, "#6b6578");
+    fillR(32, 11, 17, 1, "#948ea6");
+    fillR(49, 9, 5, 4, "#474252");
+    fillR(36, 8, 10, 3, "#544e61");
+    fillR(46, 7, 4, 3, "#363240");
+    setPx(34, 16, "#366338"); setPx(35, 17, "#4c824e");
+    // Kłębki dymu
+    fillR(39, 4, 5, 3, "rgba(220, 224, 238, 0.42)");
+    fillR(43, 2, 6, 3, "rgba(220, 224, 238, 0.30)");
+    fillR(49, 0, 5, 2, "rgba(220, 224, 238, 0.18)");
 
-    // 2. Niski drewniany płotek ogrodowy po obu stronach chatki
-    const drawFence = (fx, posts) => {
-      fillR(fx, 118, posts * 6 + 2, 2, "#4a3222");
-      fillR(fx, 125, posts * 6 + 2, 2, "#3b271a");
-      for (let i = 0; i < posts; i++) {
-        const px = fx + i * 6;
-        fillR(px, 112, 4, 20, "#5c3f2b");
-        fillR(px + 1, 111, 2, 1, "#78553c");
-        fillR(px + 1, 112, 1, 19, "#78553c");
-        fillR(px + 3, 113, 1, 19, "#362317");
+    // 2. Niski drewniany płotek 3D z lewej strony chatki
+    fillR(4, 121, 17, 2, "#4a3222");
+    fillR(4, 128, 17, 2, "#362317");
+    for (let i = 0; i < 3; i++) {
+      const px = 4 + i * 6;
+      fillR(px, 115, 4, 20, "#5c3f2b");
+      fillR(px + 1, 114, 2, 1, "#7d593e");
+      fillR(px + 1, 115, 1, 19, "#7d593e");
+      fillR(px + 3, 116, 1, 19, "#2e1d13");
+    }
+
+    // 3. Prawa cofająca się ściana 3D (mur pruski w półcieniu + cofający się fundament kamienny!)
+    for (let dx = 0; dx < SIDE_D; dx++) {
+      const lift = Math.round(dx * 0.42);
+      const sx = FX1 + dx;
+      // Cofający się fundament kamienny
+      fillR(sx, 120 - lift, 1, 14, dx % 6 === 0 ? "#24222b" : "#34313d");
+      fillR(sx, 121 - lift, 1, 5, dx % 8 < 4 ? "#464252" : "#3b3845");
+      // Boczna ściana z tynku w cieniu
+      fillR(sx, 68 - lift, 1, 53, dx < 5 ? "#80715d" : "#91816b");
+      // Cień pod bocznym okapem dachu
+      fillR(sx, 68 - lift, 1, 7, "#594d3f");
+      // Poziome belki boczne
+      fillR(sx, 89 - lift, 1, 4, "#2b1a12");
+      fillR(sx, 117 - lift, 1, 4, "#2b1a12");
+    }
+    // Pionowe słupy na bocznej ścianie
+    fillR(FX1 + SIDE_D - 4, 68 - Math.round((SIDE_D - 4) * 0.42), 4, 53, "#2b1a12");
+    fillR(FX1 + 11, 68 - 4, 3, 53, "#301d14");
+    // Boczne ukośne okienko w ścianie 3D (ciepły blask z boku!)
+    for (let dx = 0; dx < 8; dx++) {
+      const lift = Math.round(dx * 0.42);
+      const wx = FX1 + 7 + dx;
+      const wy = 93 - lift;
+      fillR(wx, wy, 1, 13, "#24160f");
+      if (dx >= 1 && dx <= 6) {
+        fillR(wx, wy + 2, 1, 9, dx === 4 ? "#24160f" : "#d9a952");
+        if (dx === 2 || dx === 5) fillR(wx, wy + 3, 1, 6, "#f5d382");
+        setPx(wx, wy + 6, "#24160f");
       }
-    };
-    drawFence(4, 3);
-    drawFence(133, 3);
+    }
 
-    // 3. Solidny kamienny fundament z kępkami mchu u podstawy
-    fillR(22, 118, 112, 14, "#3e3b47");
-    for (let fx = 22; fx < 132; fx += 10) {
-      const bw1 = Math.min(8, 133 - (fx + 1));
+    // 4. Fundament kamienny frontowy z kępkami mchu
+    fillR(FX0, 120, FW, 14, "#3e3b47");
+    for (let fx = FX0; fx < FX1 - 2; fx += 10) {
+      const bw1 = Math.min(8, FX1 - (fx + 1));
       if (bw1 > 0) {
-        fillR(fx + 1, 119, bw1, 5, fx % 20 === 2 ? "#5e5a69" : "#524e5c");
-        fillR(fx + 1, 119, bw1, 1, "#787385");
+        fillR(fx + 1, 121, bw1, 5, fx % 20 === 0 ? "#635e6e" : "#54505e");
+        fillR(fx + 1, 121, bw1, 1, "#7d788a");
       }
-      const bw2 = Math.min(7, 133 - (fx + 4));
+      const bw2 = Math.min(7, FX1 - (fx + 4));
       if (bw2 > 0) {
-        fillR(fx + 4, 126, bw2, 5, fx % 20 === 2 ? "#4d4957" : "#585463");
-        fillR(fx + 4, 126, bw2, 1, "#6d687a");
+        fillR(fx + 4, 128, bw2, 5, fx % 20 === 0 ? "#4d4957" : "#5b5666");
+        fillR(fx + 4, 128, bw2, 1, "#706b7d");
       }
     }
-    // Kępki trawy i mchu na łączeniu fundamentu z ziemią
-    fillR(23, 129, 7, 3, "#2d522f"); setPx(25, 129, "#487a4a");
-    fillR(44, 130, 5, 2, "#2d522f");
-    fillR(106, 130, 6, 2, "#2d522f"); setPx(108, 130, "#487a4a");
-    fillR(125, 129, 7, 3, "#2d522f"); setPx(128, 129, "#487a4a");
+    // Kępki mchu na dole fundamentu
+    fillR(FX0 + 2, 131, 7, 3, "#2d522f"); setPx(FX0 + 4, 131, "#487a4a");
+    fillR(FX1 - 12, 131, 7, 3, "#2d522f"); setPx(FX1 - 9, 131, "#487a4a");
 
-    // 4. Ściany z baśniowego muru pruskiego (jasny kremowy tynk + ciemne dębowe belki i zastrzały)
-    fillR(22, 66, 112, 53, "#c4b499");
-    ditherR(24, 68, 108, 49, "#c4b499", "#b5a489");
-    // Ciepły cień pod okapem i przy bokach
-    fillR(22, 66, 112, 6, "#857662");
-    fillR(22, 72, 112, 2, "#a3937c");
-    fillR(22, 114, 112, 4, "#9e8e78");
+    // 5. Frontowa ściana z muru pruskiego (kremowy tynk + dębowy szkielet)
+    fillR(FX0, 68, FW, 53, "#c9b99e");
+    ditherR(FX0 + 2, 70, FW - 4, 49, "#c9b99e", "#baa98d");
+    fillR(FX0, 68, FW, 7, "#82735f"); // głęboki cień okapu 3D
+    fillR(FX0, 75, FW, 2, "#a3937c");
+    fillR(FX0, 117, FW, 3, "#a1917a");
 
-    // Dębowe belki szkieletowe (słupy narożne, słupy środkowe, rygle i skośne zastrzały)
     const drawBeamV = (bx, by, bh) => {
       fillR(bx, by, 5, bh, "#3d261a");
-      fillR(bx + 1, by, 2, bh, "#573928");
-      fillR(bx + 4, by, 1, bh, "#261710");
+      fillR(bx + 1, by, 2, bh, "#593b29");
+      fillR(bx + 4, by, 1, bh, "#24150e");
     };
     const drawBeamH = (bx, by, bw) => {
       fillR(bx, by, bw, 4, "#3d261a");
-      fillR(bx, by, bw, 1, "#5c3d2b");
-      fillR(bx, by + 3, bw, 1, "#261710");
+      fillR(bx, by, bw, 1, "#5e3e2c");
+      fillR(bx, by + 3, bw, 1, "#24150e");
     };
-    drawBeamV(22, 66, 53);
-    drawBeamV(129, 66, 53);
-    drawBeamV(57, 66, 53);
-    drawBeamV(94, 66, 53);
-    drawBeamH(22, 86, 112);
-    drawBeamH(22, 114, 112);
-    // Skośne zastrzały w narożnikach muru pruskiego
-    for (let i = 0; i < 10; i++) {
-      fillR(26 + i, 70 + i, 2, 2, "#3d261a");
-      fillR(128 - i, 70 + i, 2, 2, "#3d261a");
+    drawBeamV(FX0, 68, 53);
+    drawBeamV(FX1 - 4, 68, 53);
+    drawBeamV(52, 68, 53);
+    drawBeamV(86, 68, 53);
+    drawBeamH(FX0, 89, FW);
+    drawBeamH(FX0, 116, FW);
+    // Skośne zastrzały
+    for (let i = 0; i < 9; i++) {
+      fillR(FX0 + 4 + i, 73 + i, 2, 2, "#3d261a");
+      fillR(FX1 - 6 - i, 73 + i, 2, 2, "#3d261a");
     }
 
-    // 5. Główny stromy dach pokryty karmazynowo-bordowym gontem z wywiniętym okapem
-    for (let ry = 18; ry <= 67; ry++) {
-      const t = (ry - 18) / 49;
-      // Lekkie baśniowe rozszerzenie przy okapie (krzywizna dachu!)
-      const flare = t > 0.75 ? Math.pow((t - 0.75) / 0.25, 2) * 5 : 0;
-      const halfW = Math.round(32 + t * 34 + flare);
-      const x0 = 78 - halfW;
-      const wRow = halfW * 2;
-      const rowBand = Math.floor((ry - 18) / 5);
-      const baseCol = ry < 32 ? "#873340" : ry < 50 ? "#732935" : "#5c1f29";
-      fillR(x0, ry, wRow, 1, baseCol);
-      if ((ry - 18) % 5 === 4) {
-        fillR(x0, ry, wRow, 1, "#3b1219");
-      } else if ((ry - 18) % 5 === 0) {
-        fillR(x0 + 2, ry, wRow - 4, 1, "#a34250");
+    // 6. Trójwymiarowy dach dwuspadowy w perspektywie 3/4 (połać frontowa + głęboka ciemniejsza połać boczna!)
+    // Najpierw ciemniejsza, cofająca się połać boczna po prawej (2px wysokości = zero prześwitów!)
+    for (let ry = 18; ry <= 69; ry++) {
+      const t = (ry - 18) / 51;
+      const flare = t > 0.75 ? Math.pow((t - 0.75) / 0.25, 2) * 4 : 0;
+      const rightFrontEdge = MID + Math.round(28 + t * 32 + flare);
+      const sideRoofDepth = Math.round(SIDE_D * (0.88 + t * 0.2));
+      for (let dx = 0; dx < sideRoofDepth; dx++) {
+        const lift = Math.round(dx * 0.42);
+        const sy = ry - lift;
+        const rowBand = Math.floor((ry - 18) / 5);
+        const isSeam = (ry - 18) % 5 === 4;
+        const isVert = (dx + (rowBand % 2) * 3) % 6 === 0;
+        const col = isSeam || isVert ? "#2b0c12" : ry < 38 ? "#521b25" : "#40141c";
+        fillR(rightFrontEdge + dx, sy, 1, 2, col);
       }
-      const step = 6;
+      // Wyraźna ciemna krawędź bocznego okapu
+      fillR(rightFrontEdge + sideRoofDepth, ry - Math.round(sideRoofDepth * 0.42), 2, 2, "#240a0f");
+    }
+
+    // Połać frontowa dachu z łuskowymi dachówkami
+    for (let ry = 18; ry <= 69; ry++) {
+      const t = (ry - 18) / 51;
+      const flare = t > 0.75 ? Math.pow((t - 0.75) / 0.25, 2) * 5 : 0;
+      const leftEdge = MID - Math.round(28 + t * 32 + flare);
+      const rightEdge = MID + Math.round(28 + t * 32 + flare);
+      const wRow = rightEdge - leftEdge;
+      const rowBand = Math.floor((ry - 18) / 5);
+      const baseCol = ry < 32 ? "#8c3543" : ry < 52 ? "#752a36" : "#5e1f2a";
+      fillR(leftEdge, ry, wRow, 1, baseCol);
+      if ((ry - 18) % 5 === 4) {
+        fillR(leftEdge, ry, wRow, 1, "#3b1219");
+      } else if ((ry - 18) % 5 === 0) {
+        fillR(leftEdge + 2, ry, wRow - 4, 1, "#a84453");
+      }
       const shift = (rowBand % 2) * 3;
-      for (let sx = x0 + shift; sx < x0 + wRow - 1; sx += step) {
+      for (let sx = leftEdge + shift; sx < rightEdge - 1; sx += 6) {
         setPx(sx, ry, "#42151c");
       }
     }
-    // Kalenica dachu z rzeźbionymi sterczynami
-    fillR(45, 16, 66, 3, "#993c4a");
-    fillR(46, 16, 64, 1, "#bd5362");
-    fillR(44, 13, 3, 5, "#5c3d2b"); setPx(45, 12, "#875c42");
-    fillR(109, 13, 3, 5, "#5c3d2b"); setPx(110, 12, "#875c42");
-    // Kępki leśnego mchu na gontach
-    fillR(42, 44, 7, 4, "#2f5732"); setPx(44, 45, "#4a824d"); setPx(47, 46, "#4a824d");
-    fillR(108, 36, 8, 4, "#2f5732"); setPx(111, 37, "#4a824d");
-    fillR(28, 58, 6, 3, "#2f5732"); setPx(30, 58, "#4a824d");
-    // Ozdobna belka okapowa
-    fillR(8, 66, 140, 4, "#3b161c");
-    fillR(10, 66, 136, 1, "#6b2934");
+    // Kalenica 3D (cofająca się w prawo w głąb!)
+    fillR(43, 16, 58, 3, "#9e3e4d");
+    fillR(44, 16, 56, 1, "#c45666");
+    for (let dx = 0; dx < 20; dx++) {
+      fillR(100 + dx, 16 - Math.round(dx * 0.42), 2, 3, "#6b2632");
+    }
+    fillR(42, 13, 3, 5, "#5c3d2b"); setPx(43, 12, "#875c42");
+    fillR(99, 13, 3, 5, "#5c3d2b"); setPx(100, 12, "#875c42");
+    // Kępki mchu na dachu
+    fillR(38, 45, 7, 4, "#2f5732"); setPx(40, 46, "#4a824d");
+    fillR(100, 38, 7, 4, "#2f5732"); setPx(103, 39, "#4a824d");
+    // Belka okapowa z przodu i na boku
+    fillR(6, 68, 130, 4, "#3b161c");
+    fillR(8, 68, 126, 1, "#702b36");
 
-    // 6. Baśniowy spiczasty szczyt (lukarna) nad środkiem chatki z okienkiem na poddaszu!
-    for (let gy = 25; gy <= 66; gy++) {
-      const halfG = Math.round(((gy - 25) / 41) * 24);
-      // Ciemna dębowa deska szczytowa (bargeboard) + gont na krawędzi
-      fillR(78 - halfG - 4, gy, 4, 2, "#3d261a");
-      fillR(78 - halfG - 3, gy, 2, 1, "#694531");
-      fillR(78 + halfG, gy, 4, 2, "#3d261a");
-      fillR(78 + halfG + 1, gy, 2, 1, "#694531");
+    // 7. Wystająca 3D lukarna nad wejściem (z cieniem w kolorze ciemnego gontu po prawej!)
+    for (let gy = 26; gy <= 68; gy++) {
+      const halfG = Math.round(((gy - 26) / 42) * 22);
+      // Cień rzucany przez lukarnę na dach po prawej stronie (ciemny gont)
+      fillR(MID + halfG + 4, gy + 2, 4, 2, "#381118");
+      // Ciemny prawy bok daszku lukarny (3D!)
+      fillR(MID + halfG, gy, 5, 2, "#361217");
+      fillR(MID - halfG - 4, gy, 4, 2, "#3d261a");
+      fillR(MID - halfG - 3, gy, 2, 1, "#6e4934");
       if (halfG > 1) {
-        fillR(78 - halfG, gy, halfG * 2, 1, gy < 32 ? "#b5a489" : "#cfc0a5");
+        fillR(MID - halfG, gy, halfG * 2, 1, gy < 34 ? "#b8a78c" : "#d4c5aa");
       }
     }
-    // Sterczyna na czubku lukarny
-    fillR(77, 19, 2, 7, "#5c3d2b");
-    setPx(77, 18, "#8c6146"); setPx(78, 18, "#8c6146");
-    // Pozioma belka u dołu lukarny i okrągłe/łukowe okienko strychowe z ciepłym światłem
-    drawBeamH(54, 65, 48);
-    fillR(71, 43, 14, 15, "#362117");
-    fillR(73, 41, 10, 3, "#362117");
-    fillR(73, 45, 10, 11, "#f2c668");
-    fillR(75, 43, 6, 13, "#ffe49c");
-    setPx(75, 45, "#fff8db"); setPx(76, 45, "#fff8db");
-    // Krzyżowe szprosy okienka na poddaszu
-    fillR(77, 42, 2, 15, "#362117");
-    fillR(72, 49, 12, 2, "#362117");
-    fillR(70, 58, 16, 2, "#573928"); // mały parapecik
+    fillR(MID - 1, 20, 2, 7, "#5c3d2b"); setPx(MID - 1, 19, "#8c6146");
+    drawBeamH(MID - 22, 67, 44);
+    // Ciepłe okienko strychowe w lukarnie
+    fillR(MID - 7, 44, 14, 15, "#362117");
+    fillR(MID - 5, 42, 10, 3, "#362117");
+    fillR(MID - 5, 46, 10, 11, "#f2c668");
+    fillR(MID - 3, 44, 6, 13, "#ffe49c");
+    setPx(MID - 3, 46, "#fff8db"); setPx(MID - 2, 46, "#fff8db");
+    fillR(MID - 1, 43, 2, 15, "#362117");
+    fillR(MID - 6, 50, 12, 2, "#362117");
+    fillR(MID - 8, 59, 16, 2, "#573928");
 
-    // 7. Pnący bluszcz z czerwonymi różami na lewej ścianie
-    fillR(22, 76, 6, 40, "#244726");
-    fillR(25, 82, 6, 28, "#336336");
-    fillR(20, 92, 5, 18, "#2a522c");
-    setPx(23, 80, "#4c8a4f"); setPx(27, 88, "#4c8a4f"); setPx(24, 102, "#4c8a4f"); setPx(28, 108, "#4c8a4f");
-    // Czerwone róże na bluszczu
-    fillR(23, 84, 2, 2, "#d93b4e"); setPx(23, 84, "#ff7a8a");
-    fillR(27, 96, 2, 2, "#d93b4e"); setPx(27, 96, "#ff7a8a");
-    fillR(23, 108, 2, 2, "#d93b4e"); setPx(23, 108, "#ff7a8a");
+    // 8. Pnący bluszcz z czerwonymi różami na lewej ścianie
+    fillR(FX0, 78, 6, 40, "#244726");
+    fillR(FX0 + 3, 84, 6, 28, "#336336");
+    fillR(FX0 - 2, 94, 5, 18, "#2a522c");
+    setPx(FX0 + 1, 82, "#4c8a4f"); setPx(FX0 + 5, 90, "#4c8a4f"); setPx(FX0 + 2, 104, "#4c8a4f");
+    fillR(FX0 + 1, 86, 2, 2, "#d93b4e"); setPx(FX0 + 1, 86, "#ff7a8a");
+    fillR(FX0 + 5, 98, 2, 2, "#d93b4e"); setPx(FX0 + 5, 98, "#ff7a8a");
+    fillR(FX0 + 1, 110, 2, 2, "#d93b4e"); setPx(FX0 + 1, 110, "#ff7a8a");
 
-    // 8. Stos drewna opałowego pod okapkiem i dębowa beczka po prawej stronie
-    fillR(116, 108, 16, 17, "#2b1a12");
-    fillR(115, 106, 18, 2, "#5c3d2b"); // daszek na drewno
-    for (let ly = 110; ly <= 121; ly += 4) {
-      for (let lx = 117; lx <= 127; lx += 4) {
-        fillR(lx, ly, 3, 3, "#8a6244");
-        setPx(lx + 1, ly + 1, "#ba8e68");
-      }
-    }
-    // Mała dębowa beczka na deszczówkę przy prawym słupku
-    fillR(133, 114, 11, 15, "#593a27");
-    fillR(134, 113, 9, 16, "#704a32");
-    fillR(135, 114, 3, 14, "#8a5e42");
-    fillR(133, 117, 11, 2, "#323540"); // żelazne obręcze
-    fillR(133, 124, 11, 2, "#323540");
-    fillR(135, 113, 7, 2, "#4b6982"); // woda w beczce
-
-    // 9. Zadaszony ganek z łukowymi drzwiami, okuciami, latarnią i schodkami
-    // Daszek ganku nad drzwiami
-    fillR(58, 76, 40, 3, "#6e2632");
-    fillR(56, 79, 44, 4, "#541c25");
-    fillR(56, 82, 44, 2, "#361217");
-    fillR(58, 76, 40, 1, "#9c3e4d");
+    // 9. Zadaszony ganek 3D (wystający daszek z boczną grubością, głęboka wnęka drzwiowa, schodki 3D)
+    // Cień daszku ganku na tynku (czysty ciemniejszy kolor tynku)
+    fillR(MID - 19, 85, 38, 3, "#786956");
+    // Daszek ganku 3D (front + ciemniejszy prawy bok)
+    fillR(MID - 20, 77, 40, 3, "#732834");
+    fillR(MID - 22, 80, 44, 4, "#591d27");
+    fillR(MID - 22, 83, 44, 2, "#361217");
+    fillR(MID - 20, 77, 40, 1, "#a64252");
+    fillR(MID + 20, 76, 5, 7, "#361217"); // prawy bok 3D daszku ganku
     // Słupki ganku
-    fillR(59, 84, 3, 40, "#4a3021"); fillR(60, 84, 1, 40, "#6b4732");
-    fillR(94, 84, 3, 40, "#4a3021"); fillR(95, 84, 1, 40, "#6b4732");
+    fillR(MID - 19, 85, 3, 42, "#4a3021"); fillR(MID - 18, 85, 1, 42, "#6e4934");
+    fillR(MID + 16, 85, 3, 42, "#3d261a"); fillR(MID + 17, 85, 1, 42, "#593b29");
 
-    // Drzwi łukowe z desek i okienkiem
-    fillR(65, 87, 26, 40, "#241610");
-    fillR(67, 85, 22, 4, "#241610");
-    fillR(67, 89, 22, 37, "#452a1d");
-    fillR(69, 87, 18, 4, "#452a1d");
-    // Pionowe deski i refleks drewna
-    fillR(72, 88, 1, 38, "#291810");
-    fillR(78, 87, 1, 39, "#291810");
-    fillR(84, 88, 1, 38, "#291810");
-    fillR(69, 89, 2, 36, "#573626");
-    // Malutkie ciepłe okienko w drzwiach
-    fillR(74, 92, 8, 7, "#241610");
-    fillR(75, 93, 6, 5, "#f5cc70");
-    fillR(77, 93, 2, 5, "#241610");
-    // Kute zawiasy i mosiężna klamka
-    fillR(67, 98, 7, 2, "#2b2e38"); fillR(67, 114, 7, 2, "#2b2e38");
-    fillR(84, 107, 3, 3, "#d9b366"); setPx(85, 107, "#fff2bd");
+    // Głęboko osadzone drzwi łukowe z okienkiem
+    fillR(MID - 13, 88, 26, 40, "#1c100b"); // głęboka ościeżnica
+    fillR(MID - 11, 86, 22, 4, "#1c100b");
+    fillR(MID - 11, 90, 22, 37, "#452a1d");
+    fillR(MID - 9, 88, 18, 4, "#452a1d");
+    fillR(MID - 6, 89, 1, 38, "#291810");
+    fillR(MID, 88, 1, 39, "#291810");
+    fillR(MID + 6, 89, 1, 38, "#291810");
+    fillR(MID - 9, 90, 2, 36, "#593827");
+    fillR(MID - 4, 93, 8, 7, "#241610");
+    fillR(MID - 3, 94, 6, 5, "#f5cc70");
+    fillR(MID - 1, 94, 2, 5, "#241610");
+    fillR(MID - 11, 99, 7, 2, "#2b2e38"); fillR(MID - 11, 115, 7, 2, "#2b2e38");
+    fillR(MID + 6, 108, 3, 3, "#d9b366"); setPx(MID + 7, 108, "#fff2bd");
 
     // Wisząca mosiężna latarnia na lewym słupku ganku
-    fillR(54, 86, 5, 2, "#2b2933");
-    fillR(55, 88, 4, 6, "#f7cf74");
-    fillR(56, 89, 2, 4, "#fff5c7");
-    fillR(54, 94, 6, 1, "#383442");
+    fillR(MID - 24, 87, 5, 2, "#2b2933");
+    fillR(MID - 23, 89, 4, 6, "#f7cf74");
+    fillR(MID - 22, 90, 2, 4, "#fff5c7");
+    fillR(MID - 24, 95, 6, 1, "#383442");
 
-    // Szerokie kamienne schodki przed drzwiami
-    fillR(56, 126, 44, 5, "#6e675e");
-    fillR(58, 126, 40, 2, "#8f867b");
-    fillR(53, 131, 50, 5, "#57514a");
-    fillR(55, 131, 46, 2, "#756d64");
+    // 3D kamienne schodki przed drzwiami (jasna powierzchnia stopnia + ciemniejszy podstopień!)
+    fillR(MID - 22, 127, 44, 3, "#8f867b"); // górna powierzchnia 1. stopnia
+    fillR(MID - 22, 130, 44, 3, "#544e47"); // podstopień 1. stopnia
+    fillR(MID - 25, 133, 50, 3, "#7d756b"); // górna powierzchnia 2. stopnia
+    fillR(MID - 25, 136, 50, 3, "#453f39"); // podstopień 2. stopnia
 
-    // 10. Ciepłe okna z zielonymi okiennicami, zasłonkami i skrzynkami pełnymi kwiatów
+    // 10. Ciepłe okna frontowe z zielonymi okiennicami, zasłonkami i skrzynkami z kwiatami
     const drawWindow = (wx, wy, ww, wh) => {
-      // Malowane leśnozielone okiennice po bokach
       fillR(wx - 5, wy, 5, wh, "#233d28");
       fillR(wx - 4, wy + 2, 3, wh - 4, "#34593b");
       setPx(wx - 3, wy + 5, "#233d28"); setPx(wx - 3, wy + 10, "#233d28");
       fillR(wx + ww, wy, 5, wh, "#233d28");
       fillR(wx + ww + 1, wy + 2, 3, wh - 4, "#34593b");
       setPx(wx + ww + 2, wy + 5, "#233d28"); setPx(wx + ww + 2, wy + 10, "#233d28");
-      // Rama i ciepła szyba z lekkimi zasłonkami u góry
       fillR(wx, wy, ww, wh, "#2e1d15");
       fillR(wx + 2, wy + 2, ww - 4, wh - 4, "#f0c265");
       fillR(wx + 4, wy + 4, ww - 8, wh - 8, "#ffe49c");
       fillR(wx + 5, wy + 5, 4, 4, "#fff8db");
-      // Czerwone zasłonki w górnych rogach okna
       fillR(wx + 2, wy + 2, 3, 5, "#8f2c3c");
       fillR(wx + ww - 5, wy + 2, 3, 5, "#8f2c3c");
-      // Szprosy
       fillR(wx + Math.floor(ww / 2) - 1, wy + 2, 2, wh - 4, "#2e1d15");
       fillR(wx + 2, wy + Math.floor(wh / 2) - 1, ww - 4, 2, "#2e1d15");
-      // Skrzynka z bujnymi kwiatami pod parapetem
+      // Skrzynka z kwiatkami + cień pod nią (ciemniejszy tynk)
+      fillR(wx - 1, wy + wh + 5, ww + 3, 2, "#877763");
       fillR(wx - 2, wy + wh, ww + 4, 5, "#5c3d2e");
       fillR(wx - 1, wy + wh + 1, ww + 2, 2, "#78533f");
       fillR(wx - 1, wy + wh - 2, ww + 2, 3, "#2d5932");
@@ -6783,19 +7049,39 @@
       setPx(wx + 7, wy + wh - 4, "#fff0bd"); setPx(wx + 8, wy + wh - 3, "#f0c265");
       setPx(wx + ww - 4, wy + wh - 3, "#e84a5f"); setPx(wx + ww - 3, wy + wh - 2, "#ff7a8a");
     };
-    drawWindow(33, 90, 16, 17);
-    drawWindow(105, 90, 16, 17);
+    drawWindow(30, 92, 16, 17);
+    drawWindow(96, 92, 16, 17);
+
+    // 11. Stos drewna opałowego pod daszkiem i 3D beczka na deszczówkę przy prawej ścianie bocznej!
+    fillR(128, 111, 15, 15, "#2b1a12");
+    fillR(127, 109, 17, 2, "#5c3d2b");
+    for (let ly = 113; ly <= 122; ly += 4) {
+      for (let lx = 129; lx <= 139; lx += 4) {
+        fillR(lx, ly, 3, 3, "#8a6244");
+        setPx(lx + 1, ly + 1, "#ba8e68");
+      }
+    }
+    // 3D dębowa beczka z owalnym otworem i wodą
+    fillR(145, 109, 11, 16, "#543624");
+    fillR(146, 108, 9, 17, "#6e4830");
+    fillR(147, 110, 3, 14, "#8a5d40");
+    fillR(145, 113, 11, 2, "#30333d");
+    fillR(145, 120, 11, 2, "#30333d");
+    fillR(147, 108, 7, 3, "#3c5a73");
+    fillR(148, 109, 5, 1, "#6ea1c7");
   }, "#0a0812", 2);
 
   function drawGrandmaCottage(cx, cy) {
-    // Miękki cień chatki i ciepłe aureole wokół okien, lukarny oraz latarni na ganku
-    rect(cx - 124, cy - 30, 248, 26, "rgba(0,0,0,0.42)");
+    // Miękki, skośny cień 3D chatki (front + prawa ściana boczna) i ciepłe aureole wokół okien i latarni
+    rect(cx - 122, cy - 30, 232, 26, "rgba(0,0,0,0.42)");
+    rect(cx + 96, cy - 48, 66, 36, "rgba(0,0,0,0.34)");
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(grandmaCottageCanvas, cx - 156, cy - 282);
-    // Ciepłe światło okien bocznych, okienka na poddaszu i latarni
-    drawPixelHalo(ctx, cx - 74, cy - 86, 34, "rgba(255, 214, 120, 0.12)");
-    drawPixelHalo(ctx, cx + 70, cy - 86, 34, "rgba(255, 214, 120, 0.12)");
-    drawPixelHalo(ctx, cx, cy - 182, 22, "rgba(255, 214, 120, 0.10)");
+    ctx.drawImage(grandmaCottageCanvas, cx - 144, cy - 288);
+    // Ciepłe światło okien frontowych, okienka na poddaszu, okienka bocznego i latarni
+    drawPixelHalo(ctx, cx - 68, cy - 86, 34, "rgba(255, 214, 120, 0.12)");
+    drawPixelHalo(ctx, cx + 64, cy - 86, 34, "rgba(255, 214, 120, 0.12)");
+    drawPixelHalo(ctx, cx - 2, cy - 184, 22, "rgba(255, 214, 120, 0.10)");
+    drawPixelHalo(ctx, cx + 118, cy - 92, 18, "rgba(255, 214, 120, 0.09)");
     drawPixelHalo(ctx, cx - 44, cy - 102, 20, "rgba(255, 224, 140, 0.16)");
   }
 
