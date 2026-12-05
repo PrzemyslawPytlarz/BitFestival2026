@@ -867,6 +867,9 @@
     modalCardEl.dataset.theme = resolvedTheme;
     modalCardEl.classList.toggle("has-portraits", Boolean(rightPortrait));
     modalCardEl.classList.toggle("compact-modal", !rightPortrait);
+    modalCardEl.classList.toggle("split-layout", Boolean(rightPortrait) && choices.length >= 2);
+    modalCardEl.classList.toggle("many-choices", choices.length >= 4);
+    modalCardEl.classList.remove("dense-modal");
     modalTitleEl.textContent = title;
     modalEscHintEl.classList.toggle("hidden", !dismissable);
 
@@ -955,6 +958,11 @@
 
     modalCardEl.scrollTop = 0;
     modalEl.classList.remove("hidden");
+
+    // Automatyczne zagęszczenie przy wyjątkowo długich dialogach — gwarancja braku scrollowania
+    if (modalCardEl.scrollHeight > modalCardEl.clientHeight + 2) {
+      modalCardEl.classList.add("dense-modal");
+    }
   }
 
   function closeModal() {
