@@ -2959,9 +2959,15 @@
     });
   }
 
+  function isBookCompleted(b) {
+    if (b.id === "red") return Boolean(globalState.completedRedRidingHood);
+    if (b.id === "hansel") return Boolean(globalState.completedHanselGretel);
+    return false;
+  }
+
   function isBookActive(b) {
-    if (b.id === "red") return true;
-    if (b.id === "hansel") return Boolean(globalState.completedRedRidingHood);
+    if (b.id === "red") return !globalState.completedRedRidingHood;
+    if (b.id === "hansel") return Boolean(globalState.completedRedRidingHood) && !globalState.completedHanselGretel;
     return Boolean(b.active);
   }
 
@@ -3144,7 +3150,14 @@
       b.discovered = true;
       updateHud();
 
-      if (isBookActive(b)) {
+      if (isBookCompleted(b)) {
+        activeBubble = {
+          x: b.x,
+          y: b.y - 68,
+          text: "Ta księga została już ukończona i zamknięta. Jej grzech spoczywa w twojej Kuli.",
+          speaker: b.title
+        };
+      } else if (isBookActive(b)) {
         const isBook2 = b.id === "hansel";
         openModal({
           title: `${b.title}`,
@@ -4107,42 +4120,46 @@
       setPx(63, 23, "#e8e4dc"); setPx(62, 24, "#cfc9be");
     });
 
-    // 5. Pre-render szczegółowych pulpitów z księgami dla każdej z 11 ksiąg
+    // 5. Pre-render obu wariantów pulpitów (otwarty i zamknięty) dla każdej księgi — dynamiczne zamykanie/otwieranie w locie!
     for (const b of libBooks) {
-      b.canvas = buildPixelGridSprite(36, 46, ({ setPx, fillR }) => {
-        fillR(9, 39, 18, 4, "#241b2b");
-        fillR(11, 36, 14, 4, "#362940");
-        fillR(12, 37, 12, 1, "#523f61");
-        fillR(15, 20, 6, 17, "#2e2236");
-        fillR(16, 20, 3, 16, "#453452");
-        fillR(14, 27, 8, 2, "#b58d48");
-        fillR(5, 13, 26, 9, "#33253d");
-        fillR(6, 14, 24, 7, "#4b3859");
-        fillR(6, 14, 24, 2, "#654d78");
+      const renderLecternBook = (isOpen) =>
+        buildPixelGridSprite(36, 46, ({ setPx, fillR }) => {
+          fillR(9, 39, 18, 4, "#241b2b");
+          fillR(11, 36, 14, 4, "#362940");
+          fillR(12, 37, 12, 1, "#523f61");
+          fillR(15, 20, 6, 17, "#2e2236");
+          fillR(16, 20, 3, 16, "#453452");
+          fillR(14, 27, 8, 2, "#b58d48");
+          fillR(5, 13, 26, 9, "#33253d");
+          fillR(6, 14, 24, 7, "#4b3859");
+          fillR(6, 14, 24, 2, "#654d78");
 
-        if (b.active) {
-          fillR(6, 7, 24, 11, b.color);
-          fillR(8, 8, 9, 9, "#f5ebd6");
-          fillR(19, 8, 9, 9, "#efe3cb");
-          fillR(17, 8, 2, 9, "#bfb097");
-          fillR(9, 10, 3, 3, "#bd2d40");
-          fillR(13, 10, 3, 1, "#5c4c40"); fillR(9, 14, 7, 1, "#5c4c40");
-          fillR(20, 10, 7, 1, "#5c4c40"); fillR(20, 12, 6, 1, "#5c4c40"); fillR(20, 14, 7, 1, "#5c4c40");
-          setPx(6, 7, "#f2ca7e"); setPx(29, 7, "#f2ca7e");
-          setPx(6, 17, "#f2ca7e"); setPx(29, 17, "#f2ca7e");
-          fillR(17, 15, 2, 11, "#d92b40");
-          setPx(17, 26, "#f2576b");
-        } else {
-          fillR(8, 7, 20, 11, b.color);
-          fillR(8, 7, 3, 11, "rgba(0,0,0,0.32)");
-          fillR(11, 8, 16, 9, b.color);
-          fillR(10, 17, 17, 2, "#d9ccb2");
-          setPx(9, 8, b.accent); setPx(26, 8, b.accent);
-          setPx(9, 16, b.accent); setPx(26, 16, b.accent);
-          fillR(17, 10, 4, 4, b.accent);
-          fillR(18, 11, 2, 2, b.color);
-        }
-      });
+          if (isOpen) {
+            fillR(6, 7, 24, 11, b.color);
+            fillR(8, 8, 9, 9, "#f5ebd6");
+            fillR(19, 8, 9, 9, "#efe3cb");
+            fillR(17, 8, 2, 9, "#bfb097");
+            fillR(9, 10, 3, 3, b.color);
+            fillR(13, 10, 3, 1, "#5c4c40"); fillR(9, 14, 7, 1, "#5c4c40");
+            fillR(20, 10, 7, 1, "#5c4c40"); fillR(20, 12, 6, 1, "#5c4c40"); fillR(20, 14, 7, 1, "#5c4c40");
+            setPx(6, 7, b.accent); setPx(29, 7, b.accent);
+            setPx(6, 17, b.accent); setPx(29, 17, b.accent);
+            fillR(17, 15, 2, 11, b.color);
+            setPx(17, 26, b.accent);
+          } else {
+            fillR(8, 7, 20, 11, b.color);
+            fillR(8, 7, 3, 11, "rgba(0,0,0,0.32)");
+            fillR(11, 8, 16, 9, b.color);
+            fillR(10, 17, 17, 2, "#d9ccb2");
+            setPx(9, 8, b.accent); setPx(26, 8, b.accent);
+            setPx(9, 16, b.accent); setPx(26, 16, b.accent);
+            fillR(17, 10, 4, 4, b.accent);
+            fillR(18, 11, 2, 2, b.color);
+          }
+        });
+      b.openCanvas = renderLecternBook(true);
+      b.closedCanvas = renderLecternBook(false);
+      b.canvas = b.active ? b.openCanvas : b.closedCanvas;
     }
 
     return { bg, deskCanvas, candelabraCanvas, floorStackCanvases, candelabras, floorStacks };
@@ -4230,21 +4247,22 @@
       }
     });
 
-    // Księgi na pulpitach
+    // Księgi na pulpitach (dynamiczny wygląd: otwarta tylko bieżąca aktywna, ukończone i zablokowane zamknięte)
     for (const b of libBooks) {
       items.push({
         sortY: b.y + 6,
         draw: () => {
           const bx = Math.round(b.x) - camX;
           const by = Math.round(b.y) - camY;
-          if (isBookActive(b)) {
+          const isOpen = isBookActive(b);
+          if (isOpen) {
             const haloCol = b.id === "hansel" ? "rgba(217, 134, 52, 0.20)" : "rgba(184, 48, 66, 0.16)";
             drawPixelHalo(ctx, bx, by + 2, 42, haloCol);
             drawPixelHalo(ctx, bx, by - 62, 30, "rgba(242, 185, 110, 0.14)");
           }
           rect(bx - 24, by + 2, 48, 12, "rgba(0,0,0,0.44)");
           ctx.imageSmoothingEnabled = false;
-          ctx.drawImage(b.canvas, bx - 36, by - 82);
+          ctx.drawImage(isOpen ? b.openCanvas : b.closedCanvas, bx - 36, by - 82);
         }
       });
     }
