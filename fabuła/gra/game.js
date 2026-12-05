@@ -1781,11 +1781,35 @@
     }
   }
 
-  // Pre-render wysokoszczegółowej architektury i mebli Biblioteki (deski, dywany, okna, regały, biurko, pulpity)
+  // Pre-render wysokoszczegółowej, klimatycznej architektury i mebli Biblioteki
   function buildLibraryAssets() {
     const rng = createRng(0xb1b17026);
+    const OUT = "#08060d";
 
-    // 1. Całe statyczne tło Biblioteki (2880x1280) — podłoga, dywany, ściany kamienne, okna z księżycem, regały ścienne
+    // Pomocnik do ręcznie pikselowanych rekwizytów bibliotecznych (świeczniki, stosy ksiąg)
+    function renderLibAscii(rows, palMap, scale = 3) {
+      const h = rows.length;
+      const w = rows[0].length;
+      return buildPixelGridSprite(
+        w + 2,
+        h + 2,
+        ({ setPx }) => {
+          for (let y = 0; y < h; y++) {
+            const line = rows[y];
+            for (let x = 0; x < line.length; x++) {
+              const ch = line[x];
+              if (ch === "." || ch === " ") continue;
+              const col = palMap[ch];
+              if (col) setPx(x + 1, y + 1, col);
+            }
+          }
+        },
+        OUT,
+        scale
+      );
+    }
+
+    // 1. Całe statyczne tło Biblioteki (2880x1280)
     const bg = document.createElement("canvas");
     bg.width = LIB_W;
     bg.height = LIB_H;
@@ -1796,170 +1820,296 @@
       g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
     };
 
-    // Podłoga z dębowych desek (zróżnicowane odcienie, słoje drewna, gwoździe przy łączeniach)
-    const plankTones = ["#1b1524", "#1f1829", "#17121f", "#221a2d", "#1a1423"];
-    r(0, 240, LIB_W, LIB_H - 240, "#191321");
+    // Podłoga z postarzanych dębowych desek (słoje, sęki, fazy krawędzi, gwoździe)
+    const plankTones = ["#1b1424", "#21182b", "#17111f", "#251c30", "#1e1627", "#191321"];
+    r(0, 240, LIB_W, LIB_H - 240, "#17111f");
     for (let y = 248, rowIdx = 0; y < LIB_H; y += 32, rowIdx++) {
-      let x = (rowIdx % 2 === 0 ? 0 : -64);
+      let x = rowIdx % 2 === 0 ? 0 : -64;
       while (x < LIB_W) {
-        const pw = 128 + (Math.floor(rng() * 3) * 32);
+        const pw = 128 + Math.floor(rng() * 3) * 32;
         const tone = plankTones[Math.floor(rng() * plankTones.length)];
         r(x, y, pw, 30, tone);
-        // Delikatne słoje drewna
-        r(x + 8, y + 6 + Math.floor(rng() * 6), pw - 22, 2, "rgba(255,240,220,0.03)");
-        r(x + 14, y + 18 + Math.floor(rng() * 6), pw - 36, 2, "rgba(0,0,0,0.14)");
-        // Pionowa szczelina + 2 ciemne łebki gwoździ
-        r(x, y, 2, 32, "#110d17");
-        r(x + 5, y + 5, 3, 3, "#100c16");
-        r(x + 5, y + 22, 3, 3, "#100c16");
+        // Górna faza deski (subtelny refleks) i dolny cień
+        r(x + 2, y, pw - 2, 2, "rgba(255, 236, 210, 0.035)");
+        r(x + 2, y + 27, pw - 2, 3, "rgba(0, 0, 0, 0.16)");
+        // Wielowarstwowe słoje drewna
+        const g1 = 6 + Math.floor(rng() * 5);
+        const g2 = 16 + Math.floor(rng() * 6);
+        r(x + 10, y + g1, pw - 24, 2, "rgba(255, 238, 214, 0.03)");
+        r(x + 22, y + g1 + 4, Math.max(16, pw - 54), 2, "rgba(0, 0, 0, 0.1)");
+        r(x + 14, y + g2, pw - 34, 2, "rgba(0, 0, 0, 0.14)");
+        // Okazjonalny sęk w desce
+        if (rng() < 0.24 && pw >= 128) {
+          const kx = x + 36 + Math.floor(rng() * (pw - 72));
+          const ky = y + 10 + Math.floor(rng() * 10);
+          r(kx, ky, 10, 6, "#130e1a");
+          r(kx + 2, ky + 2, 6, 2, "#241b2e");
+        }
+        // Pionowe łączenie desek + dwa kute gwoździe po obu stronach
+        r(x, y, 2, 32, "#0e0a14");
+        r(x + 5, y + 5, 3, 3, "#0d0912");
+        r(x + 5, y + 22, 3, 3, "#0d0912");
+        r(x + pw - 7, y + 5, 3, 3, "#0d0912");
+        r(x + pw - 7, y + 22, 3, 3, "#0d0912");
         x += pw;
       }
-      r(0, y + 30, LIB_W, 2, "#110d17");
+      r(0, y + 30, LIB_W, 2, "#0e0a14");
     }
-    // Cień padający od północnej ściany na deski
-    r(60, 268, LIB_W - 120, 14, "rgba(0,0,0,0.38)");
-    r(60, 282, LIB_W - 120, 10, "rgba(0,0,0,0.18)");
 
-    // Zdobione dywany królewskie (wielowarstwowy haft, romby i złote frędzle)
+    // Głęboki cień rzucany przez ściany na deski
+    r(60, 268, LIB_W - 120, 18, "rgba(0,0,0,0.42)");
+    r(60, 286, LIB_W - 120, 14, "rgba(0,0,0,0.2)");
+    r(60, 270, 16, LIB_H - 318, "rgba(0,0,0,0.32)");
+    r(LIB_W - 76, 270, 16, LIB_H - 318, "rgba(0,0,0,0.32)");
+
+    // Zdobione królewskie dywany z haftem, fakturą tkaniny, frędzlami i medalionem na skrzyżowaniu naw
     function drawOrnateCarpet(x, y, w, h, vertical = false) {
-      r(x - 4, y - 4, w + 8, h + 8, "rgba(0,0,0,0.36)");
-      r(x, y, w, h, "#2e1420");
-      r(x + 4, y + 4, w - 8, h - 8, "#451d2f");
-      r(x + 10, y + 10, w - 20, h - 20, "#57253b");
-      // Złota obwódka podwójna
-      r(x + 12, y + 12, w - 24, 4, "#b58a50");
-      r(x + 12, y + h - 16, w - 24, 4, "#b58a50");
-      r(x + 12, y + 12, 4, h - 24, "#b58a50");
-      r(x + w - 16, y + 12, 4, h - 24, "#b58a50");
-      r(x + 20, y + 20, w - 40, 2, "#7d5b34");
-      r(x + 20, y + h - 22, w - 40, 2, "#7d5b34");
-      r(x + 20, y + 20, 2, h - 40, "#7d5b34");
-      r(x + w - 22, y + 20, 2, h - 40, "#7d5b34");
+      r(x - 4, y - 4, w + 8, h + 8, "rgba(0,0,0,0.4)");
+      r(x, y, w, h, "#2b101d");
+      r(x + 4, y + 4, w - 8, h - 8, "#42182b");
+      r(x + 10, y + 10, w - 20, h - 20, "#542038");
+      // Delikatna faktura tkanego aksamitu
+      for (let ty = y + 14; ty < y + h - 14; ty += 6) {
+        r(x + 14, ty, w - 28, 2, "rgba(0,0,0,0.08)");
+      }
+      // Podwójny złoty szlak z ornamentem narożnym
+      r(x + 12, y + 12, w - 24, 4, "#c29653");
+      r(x + 12, y + h - 16, w - 24, 4, "#c29653");
+      r(x + 12, y + 12, 4, h - 24, "#c29653");
+      r(x + w - 16, y + 12, 4, h - 24, "#c29653");
+      r(x + 12, y + 12, w - 24, 2, "#ebd08d");
+      r(x + 20, y + 20, w - 40, 2, "#876238");
+      r(x + 20, y + h - 22, w - 40, 2, "#876238");
+      r(x + 20, y + 20, 2, h - 40, "#876238");
+      r(x + w - 22, y + 20, 2, h - 40, "#876238");
 
-      // Tkany deseń rombowy wzdłuż środka dywanu
+      // Bogaty tkany deseń rombowo-gwiaździsty wzdłuż chodnika
+      const drawDiamondMotif = (cx, cy) => {
+        r(cx - 14, cy - 4, 28, 8, "#45192d");
+        r(cx - 4, cy - 14, 8, 28, "#45192d");
+        r(cx - 10, cy - 10, 20, 20, "#662844");
+        r(cx - 6, cy - 6, 12, 12, "#45192d");
+        r(cx - 4, cy - 4, 8, 8, "#b88c4b");
+        r(cx - 2, cy - 2, 4, 4, "#f0d38c");
+      };
+
       if (!vertical) {
-        for (let cx = x + 48; cx < x + w - 48; cx += 64) {
-          const cy = y + Math.floor(h / 2);
-          r(cx - 10, cy - 10, 20, 20, "#471e30");
-          r(cx - 6, cy - 6, 12, 12, "#692e47");
-          r(cx - 2, cy - 2, 4, 4, "#c99f5d");
+        for (let cx = x + 56; cx < x + w - 56; cx += 72) {
+          drawDiamondMotif(cx, y + Math.floor(h / 2));
         }
-        // Złote frędzle po bokach
         for (let fy = y + 6; fy < y + h - 6; fy += 8) {
-          r(x - 8, fy, 8, 4, "#a88149");
-          r(x + w, fy, 8, 4, "#a88149");
+          r(x - 10, fy, 10, 4, "#b58b4e");
+          r(x - 10, fy, 4, 4, "#d9b471");
+          r(x + w, fy, 10, 4, "#b58b4e");
+          r(x + w + 6, fy, 4, 4, "#d9b471");
         }
       } else {
-        for (let cy = y + 48; cy < y + h - 48; cy += 64) {
-          const cx = x + Math.floor(w / 2);
-          r(cx - 12, cy - 12, 24, 24, "#471e30");
-          r(cx - 7, cy - 7, 14, 14, "#692e47");
-          r(cx - 3, cy - 3, 6, 6, "#c99f5d");
+        for (let cy = y + 56; cy < y + h - 56; cy += 72) {
+          drawDiamondMotif(x + Math.floor(w / 2), cy);
         }
         for (let fx = x + 6; fx < x + w - 6; fx += 8) {
-          r(fx, y + h, 4, 8, "#a88149");
+          r(fx, y + h, 4, 10, "#b58b4e");
+          r(fx, y + h + 6, 4, 4, "#d9b471");
         }
       }
     }
-    drawOrnateCarpet(120, 610, LIB_W - 240, 104, false);
-    drawOrnateCarpet(1366, 272, 148, 828, true);
+    drawOrnateCarpet(120, 608, LIB_W - 240, 108, false);
+    drawOrnateCarpet(1364, 272, 152, 836, true);
 
-    // Północna ściana z kamiennych ciosów + drewniana boazeria
-    r(0, 0, LIB_W, 250, "#151020");
-    const stoneTones = ["#181226", "#1c162b", "#140f1f", "#1e182e"];
-    for (let sy = 0, sr = 0; sy < 244; sy += 26, sr++) {
-      for (let sx = (sr % 2 === 0 ? 0 : -28); sx < LIB_W; sx += 56) {
-        r(sx + 2, sy + 2, 54, 24, stoneTones[Math.floor(rng() * stoneTones.length)]);
+    // Centralny złoty medalion na skrzyżowaniu dywanów pod pulpitem Czerwonego Kapturka!
+    const mcx = 1440, mcy = 662;
+    drawPixelHalo(g, mcx, mcy, 74, "#381425");
+    drawPixelHalo(g, mcx, mcy, 66, "#b88c4b");
+    drawPixelHalo(g, mcx, mcy, 60, "#4f1e35");
+    drawPixelHalo(g, mcx, mcy, 44, "#662844");
+    drawPixelHalo(g, mcx, mcy, 38, "#c99f57");
+    drawPixelHalo(g, mcx, mcy, 34, "#42182b");
+    // 8-ramienna róża kompasu w środku medalionu
+    r(mcx - 32, mcy - 2, 64, 4, "#d9b471");
+    r(mcx - 2, mcy - 32, 4, 64, "#d9b471");
+    r(mcx - 12, mcy - 12, 24, 24, "#5c223c");
+    r(mcx - 6, mcy - 6, 12, 12, "#f0d38c");
+
+    // Północna ściana z kamiennych ciosów (fazowane bloki + pęknięcia + boazeria)
+    r(0, 0, LIB_W, 250, "#120e1c");
+    const stoneTones = ["#181226", "#1d162e", "#151021", "#201933", "#191326"];
+    for (let sy = 14, sr = 0; sy < 240; sy += 24, sr++) {
+      for (let sx = sr % 2 === 0 ? 0 : -28; sx < LIB_W; sx += 56) {
+        const col = stoneTones[Math.floor(rng() * stoneTones.length)];
+        r(sx + 2, sy + 2, 52, 20, col);
+        r(sx + 2, sy + 2, 52, 2, "rgba(255,245,230,0.03)");
+        r(sx + 2, sy + 20, 52, 2, "rgba(0,0,0,0.22)");
       }
     }
-    // Górny gzyms ściany i dolna boazeria z panelami
-    r(0, 0, LIB_W, 12, "#241c36");
-    r(0, 12, LIB_W, 4, "#0d0914");
-    r(0, 240, LIB_W, 30, "#291e36");
-    r(0, 240, LIB_W, 4, "#423257");
-    r(0, 266, LIB_W, 4, "#100c17");
+    // Górny kamienny gzyms z ząbkami i dolna rzeźbiona boazeria
+    r(0, 0, LIB_W, 14, "#241b36");
+    r(0, 12, LIB_W, 4, "#0b0812");
+    for (let dx = 12; dx < LIB_W; dx += 24) {
+      r(dx, 14, 12, 4, "#1e162e");
+    }
+    r(0, 238, LIB_W, 32, "#291d36");
+    r(0, 238, LIB_W, 4, "#4a3861");
+    r(0, 242, LIB_W, 2, "#140e1c");
+    r(0, 266, LIB_W, 4, "#0d0914");
     for (let px = 68; px < LIB_W - 68; px += 44) {
-      r(px, 246, 36, 18, "#20172b");
-      r(px + 2, 248, 32, 14, "#2d223d");
+      r(px, 246, 36, 18, "#1c1426");
+      r(px + 2, 248, 32, 14, "#2f2240");
+      r(px + 4, 250, 28, 2, "#3f2f54");
     }
 
-    // Sekcje ściany: ostrołukowe okna z poświatą księżyca + bogato zdobione regały ścienne + kinkiety
+    // Sekcje ściany: kamienne pilastry, ostrołukowe okna z ukośnymi smugami księżyca, regały z drabinkami i kinkiety
+    let shelfCounter = 0;
     for (const sec of libWallSections) {
       const x = sec.x;
+
+      // Rzeźbiony kamienny pilaster oddzielający sekcje ściany
+      r(x - 14, 14, 28, 226, "#1f182e");
+      r(x - 10, 14, 6, 226, "#2c2340");
+      r(x - 2, 14, 4, 226, "#161124");
+      r(x + 6, 14, 6, 226, "#140f21");
+      r(x - 18, 14, 36, 10, "#312647");
+      r(x - 18, 228, 36, 12, "#2d2342");
+
       if (sec.type === "window") {
         const wx = x + 64;
-        const wy = 24;
-        // Kamienna ostrołukowa rama okna
-        r(wx - 8, wy + 24, 144, 184, "#261e38");
-        r(wx + 6, wy + 8, 116, 26, "#261e38");
-        r(wx + 24, wy - 2, 80, 18, "#261e38");
-        r(wx - 4, wy + 28, 136, 176, "#141020");
-        // Szyby witrażowe (gradient nocnego nieba + kratownica ołowiana)
-        r(wx + 4, wy + 32, 120, 168, "#1b2847");
-        r(wx + 14, wy + 16, 100, 24, "#22345c");
-        r(wx + 32, wy + 6, 64, 16, "#2c4475");
-        r(wx + 10, wy + 36, 108, 158, "#263a66");
-        r(wx + 16, wy + 42, 96, 70, "#314b80");
-        // Księżycowe refleksy na górnych szybkach
-        r(wx + 24, wy + 46, 22, 8, "#4f72b0");
-        r(wx + 74, wy + 52, 18, 6, "#4668a3");
-        // Szprosy gotyckie i maswerk
-        r(wx + 62, wy + 6, 4, 194, "#151020");
-        r(wx + 32, wy + 24, 2, 176, "#1a1529");
-        r(wx + 94, wy + 24, 2, 176, "#1a1529");
-        r(wx + 4, wy + 86, 120, 4, "#151020");
-        r(wx + 4, wy + 142, 120, 4, "#151020");
-        // Kamienny parapet
-        r(wx - 12, wy + 202, 152, 10, "#392e52");
-        r(wx - 12, wy + 212, 152, 4, "#120d1c");
-        // Miękka smuga światła księżycowego padająca na dębowe deski podłogi!
-        r(wx + 8, 276, 112, 118, "rgba(110, 150, 225, 0.06)");
-        r(wx + 20, 290, 88, 92, "rgba(130, 175, 245, 0.05)");
+        const wy = 22;
+        // Ostrołukowa rzeźbiona kamienna rama okna ze zwornikiem
+        r(wx - 10, wy + 34, 148, 174, "#261e38");
+        r(wx - 2, wy + 18, 132, 24, "#261e38");
+        r(wx + 12, wy + 6, 104, 18, "#261e38");
+        r(wx + 30, wy - 2, 68, 14, "#261e38");
+        r(wx + 52, wy - 6, 24, 14, "#3b2f57"); // zwornik łuku
+        // Wewnętrzna głęboka rama
+        r(wx - 4, wy + 36, 136, 168, "#100c1a");
+        r(wx + 4, wy + 20, 120, 22, "#100c1a");
+        r(wx + 18, wy + 10, 92, 16, "#100c1a");
+        r(wx + 36, wy + 2, 56, 12, "#100c1a");
+
+        // Witrażowe nocne szyby (głęboki gradient + ołowiana kratownica + gwiazdki i rozeta)
+        r(wx + 4, wy + 38, 120, 162, "#182442");
+        r(wx + 10, wy + 22, 108, 174, "#1e2e54");
+        r(wx + 22, wy + 12, 84, 120, "#263b6b");
+        r(wx + 38, wy + 6, 52, 64, "#324e87");
+        r(wx + 16, wy + 44, 96, 84, "#2b4275");
+        // Rozeta witrażowa w szczycie łuku
+        drawPixelHalo(g, wx + 64, wy + 32, 16, "#466aad");
+        drawPixelHalo(g, wx + 64, wy + 32, 8, "#6f95d6");
+        // Migoczące gwiazdki i poświata księżyca za oknem
+        r(wx + 24, wy + 52, 4, 4, "#9cc0f5");
+        r(wx + 92, wy + 66, 4, 4, "#8ab2ed");
+        r(wx + 38, wy + 104, 2, 2, "#9cc0f5");
+        r(wx + 82, wy + 114, 4, 4, "#a8c9fa");
+        // Ołowiane szprosy i ukośny maswerk
+        r(wx + 62, wy + 4, 4, 198, "#110d1c");
+        r(wx + 32, wy + 22, 3, 180, "#171226");
+        r(wx + 93, wy + 22, 3, 180, "#171226");
+        r(wx + 4, wy + 90, 120, 4, "#110d1c");
+        r(wx + 4, wy + 144, 120, 4, "#110d1c");
+        // Kamienny parapet z cieniem
+        r(wx - 14, wy + 202, 156, 10, "#3b2f54");
+        r(wx - 14, wy + 202, 156, 3, "#544475");
+        r(wx - 14, wy + 212, 156, 4, "#0d0914");
+
+        // Prawdziwe ukośne smugi światła księżycowego (z przerwami po szprosach!) na deskach podłogi
+        for (let step = 0; step < 34; step++) {
+          const sy = 272 + step * 4;
+          const sx = wx + 8 + Math.round(step * 1.35);
+          const alpha = Math.max(0.01, 0.085 * (1 - step / 36));
+          const col = `rgba(125, 168, 245, ${alpha.toFixed(3)})`;
+          // 2 główne pasy światła rozdzielone cieniem środkowego szprosu
+          r(sx, sy, 48, 4, col);
+          r(sx + 56, sy, 48, 4, col);
+        }
       } else {
-        const sx = x + 12;
-        const sy = 20;
-        // Bogato rzeźbiona obudowa regału ściennego
-        r(sx - 6, sy, 264, 12, "#4a3342");
-        r(sx - 6, sy, 264, 3, "#66485b");
-        r(sx, sy + 12, 252, 212, "#2b1e29");
-        r(sx + 8, sy + 14, 236, 202, "#171018");
-        // Pionowe pilastry po bokach regału
-        r(sx + 2, sy + 12, 4, 210, "#3d2a38");
-        r(sx + 246, sy + 12, 4, 210, "#3d2a38");
-        drawShelfRowsToCtx(g, sx + 8, sy + 4, sec.rows, 52, 46, 236);
+        const sx = x + 16;
+        const sy = 18;
+        // Bogato rzeźbiona zabudowa regału ściennego
+        r(sx - 6, sy, 256, 12, "#4a3242");
+        r(sx - 6, sy, 256, 3, "#6b4a60");
+        r(sx - 4, sy + 12, 252, 4, "#100a12");
+        r(sx, sy + 14, 244, 210, "#2b1d28");
+        r(sx + 8, sy + 16, 228, 200, "#140d16");
+        r(sx + 2, sy + 14, 4, 208, "#422d3d");
+        r(sx + 238, sy + 14, 4, 208, "#422d3d");
+        drawShelfRowsToCtx(g, sx + 8, sy + 6, sec.rows, 52, 46, 228);
+
+        // Drewniana drabinka biblioteczna oparta o co drugi regał ścienny!
+        if (shelfCounter % 2 === 1) {
+          const lx = sx + 178;
+          r(lx - 2, sy + 20, 32, 206, "rgba(0,0,0,0.22)");
+          r(lx, sy + 16, 5, 210, "#5c3c2e");
+          r(lx + 1, sy + 16, 2, 210, "#7d5542");
+          r(lx + 24, sy + 16, 5, 210, "#5c3c2e");
+          r(lx + 25, sy + 16, 2, 210, "#7d5542");
+          for (let ry = sy + 32; ry < sy + 218; ry += 22) {
+            r(lx + 4, ry, 21, 4, "#4a3025");
+            r(lx + 4, ry, 21, 2, "#6e4938");
+          }
+        }
+        shelfCounter++;
       }
 
-      // Kuty kinkiet ścienny z ciepłą, okrągłą warstwową poświatą
+      // Kuty kinkiet ścienny z ciepłą, okrągłą poświatą skupioną przy płomieniu
       const cx = x;
-      const cy = 162;
-      drawPixelHalo(g, cx, cy - 10, 44, "rgba(245, 190, 90, 0.05)");
-      drawPixelHalo(g, cx, cy - 12, 26, "rgba(250, 202, 105, 0.08)");
-      drawPixelHalo(g, cx, cy - 14, 14, "rgba(255, 224, 138, 0.14)");
-      r(cx - 6, cy + 4, 12, 20, "#241a24");
-      r(cx - 8, cy, 16, 5, "#87693e");
-      r(cx - 4, cy + 5, 8, 14, "#6b512e");
+      const cy = 158;
+      drawPixelHalo(g, cx, cy - 12, 48, "rgba(245, 185, 85, 0.05)");
+      drawPixelHalo(g, cx, cy - 13, 28, "rgba(250, 200, 102, 0.08)");
+      drawPixelHalo(g, cx, cy - 14, 14, "rgba(255, 226, 145, 0.16)");
+      r(cx - 6, cy + 4, 12, 22, "#1f1724");
+      r(cx - 9, cy, 18, 5, "#947342");
+      r(cx - 9, cy, 18, 2, "#bd9659");
+      r(cx - 4, cy + 5, 8, 14, "#6e5330");
       r(cx - 3, cy - 12, 6, 12, "#efe6d5");
       r(cx - 3, cy - 18, 6, 6, "#f7c459");
-      r(cx - 2, cy - 20, 4, 5, "#fff0a8");
+      r(cx - 2, cy - 20, 4, 5, "#fff2b3");
     }
 
-    // Mury boczne i południowy z kamiennym detalem
+    // Mury boczne i południowy z kamiennymi blokami i gzymsem
     const drawBorderWall = (wx, wy, ww, wh) => {
-      r(wx, wy, ww, wh, "#110d19");
-      for (let by = wy; by < wy + wh; by += 32) {
-        for (let bx = wx; bx < wx + ww; bx += 32) {
-          r(bx + 2, by + 2, Math.min(28, wx + ww - bx - 2), Math.min(28, wy + wh - by - 2), "#161121");
+      r(wx, wy, ww, wh, "#0f0b17");
+      for (let by = wy; by < wy + wh; by += 28) {
+        for (let bx = wx; bx < wx + ww; bx += 28) {
+          r(bx + 2, by + 2, Math.min(24, wx + ww - bx - 2), Math.min(24, wy + wh - by - 2), "#171124");
         }
       }
     };
     drawBorderWall(0, 0, 60, LIB_H);
     drawBorderWall(LIB_W - 60, 0, 60, LIB_H);
     drawBorderWall(0, LIB_H - 48, LIB_W, 48);
-    r(60, 270, 4, LIB_H - 318, "#332747");
-    r(LIB_W - 64, 270, 4, LIB_H - 318, "#332747");
-    r(60, LIB_H - 52, LIB_W - 120, 4, "#3b2e52");
+    r(60, 270, 4, LIB_H - 318, "#392c52");
+    r(LIB_W - 64, 270, 4, LIB_H - 318, "#392c52");
+    r(60, LIB_H - 52, LIB_W - 120, 4, "#42335e");
 
-    // 2. Pre-render wolnostojących regałów z gzymsem, pilastrami i losowymi księgami
+    // Zgubione kartki pergaminu, zwoje i otwarte księgi na podłodze (klimatyczne detale bez kolizji)
+    const paperSpots = [
+      [310, 695], [510, 560], [880, 740], [1160, 520], [1295, 760],
+      [1585, 535], [1760, 765], [2020, 580], [2310, 735], [2620, 560],
+      [1330, 960], [1545, 920], [450, 1080], [2440, 1090]
+    ];
+    for (let i = 0; i < paperSpots.length; i++) {
+      const [px, py] = paperSpots[i];
+      if (i % 3 === 0) {
+        // Luźna kartka z zapisanymi wierszami
+        r(px + 2, py + 2, 18, 12, "rgba(0,0,0,0.34)");
+        r(px, py, 18, 12, "#d4c7ae");
+        r(px + 2, py + 2, 14, 8, "#e6dbc3");
+        r(px + 4, py + 4, 10, 2, "#7d6e5d");
+        r(px + 4, py + 7, 8, 2, "#7d6e5d");
+      } else if (i % 3 === 1) {
+        // Zwinięty zwój z czerwoną pieczęcią
+        r(px + 2, py + 2, 20, 8, "rgba(0,0,0,0.34)");
+        r(px, py, 20, 8, "#cbbda3");
+        r(px + 2, py, 16, 4, "#e3d7be");
+        r(px + 8, py + 2, 4, 4, "#a82c3e");
+      } else {
+        // Dwie rozsypane kartki pod kątem
+        r(px, py, 14, 10, "#c7b99f");
+        r(px + 10, py + 6, 14, 10, "#dfd2ba");
+        r(px + 12, py + 9, 8, 2, "#786958");
+      }
+    }
+
+    // 2. Pre-render wolnostojących regałów z bogatszym gzymsem, tabliczką mosiężną i losowymi księgami
     for (const s of libBookshelves) {
       const cw = s.w + 20;
       const ch = s.tall + 24;
@@ -1972,34 +2122,111 @@
         sg.fillStyle = c;
         sg.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
       };
-      // Miękki cień pod regałem
-      sr(2, s.tall - 2, s.w + 16, 18, "rgba(0,0,0,0.44)");
-      // Ciemna obwódka zewnętrzna mebla
-      sr(8, 2, s.w + 4, s.tall + 4, "#090710");
-      // Korpus regału i wnęka
-      sr(10, 8, s.w, s.tall - 4, "#2d1f2a");
-      sr(18, 16, s.w - 16, s.tall - 22, "#171018");
-      // Pionowe pilastry i rzeźbienia boczne
-      sr(12, 14, 4, s.tall - 18, "#422e3d");
-      sr(10 + s.w - 6, 14, 4, s.tall - 18, "#422e3d");
-      // Rzeźbiony górny gzyms z ząbkowanym fryzem
-      sr(4, 2, s.w + 12, 12, "#090710");
-      sr(6, 4, s.w + 8, 9, "#4a3444");
-      sr(6, 4, s.w + 8, 3, "#66495d");
+      sr(2, s.tall - 2, s.w + 16, 18, "rgba(0,0,0,0.46)");
+      sr(8, 2, s.w + 4, s.tall + 4, OUT);
+      sr(10, 8, s.w, s.tall - 4, "#2d1e29");
+      sr(18, 16, s.w - 16, s.tall - 22, "#140d15");
+      // Słoje drewna na bokach i pilastrach
+      sr(12, 14, 5, s.tall - 18, "#452f3f");
+      sr(12, 14, 2, s.tall - 18, "#593e52");
+      sr(10 + s.w - 7, 14, 5, s.tall - 18, "#452f3f");
+      sr(10 + s.w - 7, 14, 2, s.tall - 18, "#593e52");
+      // Rzeźbiony górny gzyms z mosiężną tabliczką działu
+      sr(4, 2, s.w + 12, 13, OUT);
+      sr(6, 4, s.w + 8, 10, "#4c3445");
+      sr(6, 4, s.w + 8, 3, "#6b4b62");
       for (let dx = 12; dx < s.w + 4; dx += 12) {
-        sr(dx, 13, 6, 3, "#3b2836");
+        sr(dx, 14, 6, 3, "#3b2735");
       }
+      // Mosiężna tabliczka na środku gzymsu
+      const mx = Math.floor(cw / 2);
+      sr(mx - 18, 5, 36, 8, "#8c6935");
+      sr(mx - 16, 6, 32, 6, "#cfa55b");
+      sr(mx - 12, 8, 24, 2, "#735428");
       // Dolny cokół
-      sr(8, s.tall - 6, s.w + 4, 10, "#3b2836");
-      sr(10, s.tall - 6, s.w, 2, "#593e4f");
+      sr(8, s.tall - 6, s.w + 4, 10, "#3b2735");
+      sr(10, s.tall - 6, s.w, 2, "#5c3f52");
 
       drawShelfRowsToCtx(sg, 18, 4, s.rows, 52, 44, s.w - 16);
       s.canvas = sc;
     }
 
-    // 3. Pre-render szczegółowego Biurka Poświęcenia z wagą, łańcuszkami, świecami i księgą
+    // 3. Ręcznie pikselowane wolnostojące kute świeczniki i stosy ksiąg na podłodze
+    const CANDELABRA_ART = [
+      "......f.......",
+      ".....fF.......",
+      ".f...ww...f...",
+      "fF...ww..fF...",
+      "ww...ww..ww...",
+      "ww..gGGg.ww...",
+      "gGg..ii..gGg..",
+      ".i...ii...i...",
+      ".iiiiiiiii....",
+      "....iiii......",
+      ".....ii.......",
+      ".....ii.......",
+      ".....ii.......",
+      ".....ii.......",
+      ".....ii.......",
+      ".....ii.......",
+      ".....ii.......",
+      ".....ii.......",
+      ".....ii.......",
+      "....iiii......",
+      "...iiIIii.....",
+      "..iiiIIiii....",
+      ".ii..ii..ii..."
+    ];
+    const candelabraCanvas = renderLibAscii(
+      CANDELABRA_ART,
+      { i: "#2b2436", I: "#4a3f5c", g: "#8f6b38", G: "#d9b066", w: "#efe6d5", f: "#f5be4e", F: "#fff2b3" },
+      3
+    );
+
+    const FLOOR_STACK_ART = [
+      "....rrrrrrrr..",
+      "...rRpppppppr.",
+      "...rrrrrrrrrr.",
+      ".bbbbbbbbbbb..",
+      "bBppppppppppb.",
+      "bbbbbbbbbbbbb.",
+      "..ggggggggggg.",
+      ".gGpppppppppg.",
+      ".gggggggggggg."
+    ];
+    const floorStackCanvas = renderLibAscii(
+      FLOOR_STACK_ART,
+      {
+        r: "#6e2230", R: "#993446",
+        b: "#2a4161", B: "#42638f",
+        g: "#3a5232", G: "#567849",
+        p: "#ded2b8"
+      },
+      3
+    );
+
+    // Pozycje wolnostojących świeczników i stosików ksiąg (z dala od przejść i kolizji)
+    const candelabras = [
+      { x: 960, y: 560 },
+      { x: 1920, y: 560 },
+      { x: 960, y: 760 },
+      { x: 1920, y: 760 },
+      { x: 1320, y: 1090 },
+      { x: 1560, y: 1090 }
+    ];
+
+    const floorStacks = [
+      { x: 192, y: 468 },
+      { x: 868, y: 468 },
+      { x: 192, y: 868 },
+      { x: 992, y: 908 },
+      { x: 1888, y: 908 },
+      { x: 2688, y: 468 },
+      { x: 2688, y: 868 }
+    ];
+
+    // 4. Pre-render szczegółowego Biurka Poświęcenia z wagą, łańcuszkami, świecami i księgą
     const deskCanvas = buildPixelGridSprite(78, 58, ({ setPx, fillR, ditherR }) => {
-      // Rzeźbione nogi i poprzeczka pod biurkiem
       fillR(6, 38, 8, 18, "#291a20");
       fillR(64, 38, 8, 18, "#291a20");
       fillR(8, 38, 3, 17, "#3d2831");
@@ -2007,31 +2234,26 @@
       fillR(14, 47, 50, 4, "#24161c");
       fillR(14, 47, 50, 1, "#3d2831");
 
-      // Blat stołu ołtarzowego z fakturą drewna
       fillR(3, 21, 72, 18, "#3d262f");
       fillR(5, 22, 68, 14, "#543440");
       fillR(6, 23, 66, 10, "#633d4b");
       fillR(5, 36, 68, 3, "#2b1a21");
-      // Słoje na blacie
       fillR(10, 26, 16, 1, "#4a2e38");
       fillR(52, 29, 14, 1, "#4a2e38");
 
-      // Haftowany karmazynowy obrus zwisający pośrodku
       fillR(28, 22, 22, 23, "#6e1d2d");
       fillR(30, 22, 18, 21, "#8f273b");
-      fillR(30, 40, 18, 2, "#d4ae61"); // złoty szlak
-      ditherR(30, 43, 18, 2, "#d4ae61", "#6e1d2d"); // frędzle
-      fillR(38, 28, 2, 8, "#cfa759"); // symbol wagi na obrusie
+      fillR(30, 40, 18, 2, "#d4ae61");
+      ditherR(30, 43, 18, 2, "#d4ae61", "#6e1d2d");
+      fillR(38, 28, 2, 8, "#cfa759");
       fillR(35, 31, 8, 2, "#cfa759");
 
-      // Mosiężna Waga Poświęcenia z łańcuszkami i szalkami
       fillR(34, 24, 10, 3, "#9e7b38");
       fillR(36, 22, 6, 2, "#c99f51");
       fillR(38, 7, 2, 16, "#d4ae61");
       setPx(38, 6, "#f7dd94"); setPx(39, 6, "#f7dd94");
       fillR(26, 9, 26, 2, "#d4ae61");
       fillR(27, 9, 24, 1, "#f2d283");
-      // Cienkie łańcuszki i szalki
       setPx(27, 11, "#8a6d37"); setPx(26, 13, "#8a6d37"); setPx(28, 13, "#8a6d37");
       setPx(50, 11, "#8a6d37"); setPx(49, 13, "#8a6d37"); setPx(51, 13, "#8a6d37");
       fillR(23, 15, 9, 3, "#b58d45");
@@ -2039,7 +2261,6 @@
       fillR(46, 15, 9, 3, "#b58d45");
       fillR(47, 15, 7, 1, "#f2d283");
 
-      // Dwa mosiężne świeczniki z topiącym się woskiem i płomykami
       const drawDeskCandle = (cx) => {
         fillR(cx - 3, 24, 7, 2, "#9e7b38");
         fillR(cx - 1, 21, 3, 3, "#c49c4d");
@@ -2051,50 +2272,42 @@
       drawDeskCandle(12);
       drawDeskCandle(65);
 
-      // Otwarta mała księga rachunkowa i pióro z prawej
       fillR(54, 26, 10, 6, "#dfd3ba");
       fillR(58, 26, 2, 6, "#8c7b65");
       setPx(55, 28, "#5e5045"); setPx(56, 28, "#5e5045"); setPx(61, 28, "#5e5045");
       setPx(63, 23, "#e8e4dc"); setPx(62, 24, "#cfc9be");
     });
 
-    // 4. Pre-render szczegółowych pulpitów z księgami dla każdej z 11 ksiąg
+    // 5. Pre-render szczegółowych pulpitów z księgami dla każdej z 11 ksiąg
     for (const b of libBooks) {
       b.canvas = buildPixelGridSprite(36, 46, ({ setPx, fillR }) => {
-        // Podstawa i rzeźbiona kolumna pulpitu
         fillR(9, 39, 18, 4, "#241b2b");
         fillR(11, 36, 14, 4, "#362940");
         fillR(12, 37, 12, 1, "#523f61");
         fillR(15, 20, 6, 17, "#2e2236");
         fillR(16, 20, 3, 16, "#453452");
-        fillR(14, 27, 8, 2, "#b58d48"); // mosiężny pierścień
-        // Blat pulpitu
+        fillR(14, 27, 8, 2, "#b58d48");
         fillR(5, 13, 26, 9, "#33253d");
         fillR(6, 14, 24, 7, "#4b3859");
         fillR(6, 14, 24, 2, "#654d78");
 
         if (b.active) {
-          // Otwarta bogato zdobiona księga Czerwonego Kapturka
           fillR(6, 7, 24, 11, b.color);
           fillR(8, 8, 9, 9, "#f5ebd6");
           fillR(19, 8, 9, 9, "#efe3cb");
-          fillR(17, 8, 2, 9, "#bfb097"); // zgięcie stron
-          // Miniaturowe linijki pisma i czerwony inicjał
+          fillR(17, 8, 2, 9, "#bfb097");
           fillR(9, 10, 3, 3, "#bd2d40");
           fillR(13, 10, 3, 1, "#5c4c40"); fillR(9, 14, 7, 1, "#5c4c40");
           fillR(20, 10, 7, 1, "#5c4c40"); fillR(20, 12, 6, 1, "#5c4c40"); fillR(20, 14, 7, 1, "#5c4c40");
-          // Złote narożniki i długa czerwona zakładka
           setPx(6, 7, "#f2ca7e"); setPx(29, 7, "#f2ca7e");
           setPx(6, 17, "#f2ca7e"); setPx(29, 17, "#f2ca7e");
           fillR(17, 15, 2, 11, "#d92b40");
           setPx(17, 26, "#f2576b");
         } else {
-          // Zamknięty zapieczętowany tom z okuciami i symbolem
           fillR(8, 7, 20, 11, b.color);
-          fillR(8, 7, 3, 11, "rgba(0,0,0,0.32)"); // grzbiet
+          fillR(8, 7, 3, 11, "rgba(0,0,0,0.32)");
           fillR(11, 8, 16, 9, b.color);
-          fillR(10, 17, 17, 2, "#d9ccb2"); // brzeg kartek
-          // Metalowe narożniki i centralna pieczęć
+          fillR(10, 17, 17, 2, "#d9ccb2");
           setPx(9, 8, b.accent); setPx(26, 8, b.accent);
           setPx(9, 16, b.accent); setPx(26, 16, b.accent);
           fillR(17, 10, 4, 4, b.accent);
@@ -2103,7 +2316,7 @@
       });
     }
 
-    return { bg, deskCanvas };
+    return { bg, deskCanvas, candelabraCanvas, floorStackCanvas, candelabras, floorStacks };
   }
 
   const libAssets = buildLibraryAssets();
@@ -2127,6 +2340,37 @@
           const sy = s.y + s.h - s.tall - 6 - camY;
           ctx.imageSmoothingEnabled = false;
           ctx.drawImage(s.canvas, sx, sy);
+        }
+      });
+    }
+
+    // Wolnostojące kute świeczniki z ciepłą poświatą (Y-sortowane z graczem)
+    for (const c of libAssets.candelabras) {
+      items.push({
+        sortY: c.y,
+        draw: () => {
+          const cx = Math.round(c.x) - camX;
+          const cy = Math.round(c.y) - camY;
+          rect(cx - 18, cy - 4, 36, 9, "rgba(0,0,0,0.42)");
+          drawPixelHalo(ctx, cx, cy - 58, 54, "rgba(245, 190, 90, 0.06)");
+          drawPixelHalo(ctx, cx, cy - 58, 32, "rgba(255, 206, 105, 0.10)");
+          drawPixelHalo(ctx, cx, cy - 60, 16, "rgba(255, 228, 148, 0.16)");
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(libAssets.candelabraCanvas, cx - 24, cy - 72);
+        }
+      });
+    }
+
+    // Stosiki książek przy narożnikach regałów
+    for (const st of libAssets.floorStacks) {
+      items.push({
+        sortY: st.y,
+        draw: () => {
+          const sx = Math.round(st.x) - camX;
+          const sy = Math.round(st.y) - camY;
+          rect(sx - 22, sy - 4, 44, 8, "rgba(0,0,0,0.4)");
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(libAssets.floorStackCanvas, sx - 24, sy - 30);
         }
       });
     }
