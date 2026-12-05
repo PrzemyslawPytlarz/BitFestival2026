@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Biblioteka Głupca — Prototyp</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="game-canvas" width="480" height="270"></canvas>
+
+    <!-- HUD (widoczny w Bibliotece) -->
+    <div id="hud" class="hidden">
+      <div class="hud-box" id="hud-location">Biblioteka — Nawa Główna</div>
+      <div class="hud-box" id="hud-books">Księgi zbadane: <span id="books-count">0</span> / 11</div>
+    </div>
+
+    <div id="controls-hint" class="hidden">
+      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / Strzałki: ruch</span>
+      <span><kbd>E</kbd> / <kbd>Spacja</kbd>: interakcja</span>
+    </div>
+
+    <!-- Podpowiedź w prologu -->
+    <div id="prologue-hint">
+      <span><kbd>Spacja</kbd> / <kbd>Enter</kbd> / Klik: dalej</span>
+      <span><kbd>Esc</kbd>: pomiń prolog</span>
+    </div>
+
+    <!-- Full-screen konwersacja / wybór fabularny (np. otwarcie księgi Czerwonego Kapturka lub Biurko Poświęcenia) -->
+    <div id="fullscreen-modal" class="hidden">
+      <div class="modal-backdrop"></div>
+      <div class="modal-card">
+        <div class="modal-header" id="modal-title">Księga Baśni</div>
+        <div class="modal-body" id="modal-body"></div>
+        <div class="modal-choices" id="modal-choices"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

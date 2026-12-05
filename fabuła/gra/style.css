@@ -1,0 +1,167 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  background: #0a0910;
+  color: #e8e2d6;
+  font-family: "Courier New", Courier, monospace;
+  overflow: hidden;
+  user-select: none;
+}
+
+#game-shell {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at center, #141220 0%, #07060b 100%);
+}
+
+#game-canvas {
+  width: min(100vw, calc(100vh * 16 / 9));
+  height: min(100vh, calc(100vw * 9 / 16));
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  box-shadow: 0 0 48px rgba(0, 0, 0, 0.85);
+  border: 2px solid #262134;
+  background: #0d0b14;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* HUD */
+#hud {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.hud-box {
+  background: rgba(13, 11, 20, 0.84);
+  border: 2px solid #3c3452;
+  padding: 6px 12px;
+  font-size: 13px;
+  letter-spacing: 0.5px;
+  color: #e2dac9;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+
+#controls-hint,
+#prologue-hint {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 18px;
+  background: rgba(13, 11, 20, 0.82);
+  border: 2px solid #342c47;
+  padding: 6px 14px;
+  font-size: 12px;
+  color: #bdb4c9;
+  z-index: 10;
+  pointer-events: none;
+}
+
+kbd {
+  display: inline-block;
+  background: #231d33;
+  border: 1px solid #574a75;
+  padding: 1px 5px;
+  margin: 0 2px;
+  font-size: 11px;
+  color: #f3ead8;
+}
+
+/* Full-screen modal (wybory fabularne / Biurko Poświęcenia) */
+#fullscreen-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(7, 6, 12, 0.84);
+}
+
+.modal-card {
+  position: relative;
+  width: min(640px, 90vw);
+  background: #14111f;
+  border: 3px solid #5c4c7a;
+  box-shadow: 0 0 0 3px #0c0a14, 0 18px 40px rgba(0, 0, 0, 0.8);
+  padding: 24px 28px;
+  z-index: 1;
+}
+
+.modal-header {
+  font-size: 18px;
+  font-weight: bold;
+  color: #f0d7a7;
+  border-bottom: 2px solid #332a47;
+  padding-bottom: 10px;
+  margin-bottom: 16px;
+  letter-spacing: 0.8px;
+}
+
+.modal-body {
+  font-size: 14px;
+  line-height: 1.65;
+  color: #ddd5c7;
+  margin-bottom: 22px;
+  white-space: pre-line;
+}
+
+.modal-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.choice-btn {
+  text-align: left;
+  background: #1e192e;
+  border: 2px solid #4d3f6b;
+  color: #f1e9da;
+  padding: 10px 14px;
+  font-family: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, transform 0.08s;
+}
+
+.choice-btn:hover,
+.choice-btn:focus {
+  outline: none;
+  background: #2c2444;
+  border-color: #d6b274;
+  transform: translateX(4px);
+}
+
+.choice-btn.crimson {
+  border-color: #8f3442;
+}
+
+.choice-btn.crimson:hover {
+  background: #3b1924;
+  border-color: #e06b79;
+}
