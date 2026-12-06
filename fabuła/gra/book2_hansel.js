@@ -17,6 +17,7 @@
       camera,
       globalState,
       itemIcons,
+      drawItemWorld,
       snapCamera,
       resetPlayerTrail,
       activateFollower,
@@ -1327,7 +1328,10 @@
         wolfWarned: false,
         jasCalmed: false,
         jasTalked: false,
+        jasAsked: false,
+        drwalAsked: false,
         malgosiaTalked: false,
+        malgosiaAsked: false,
         malgosiaFollowing: false,
         twinsMerged: false,
         drwal: createWanderNpc({
@@ -1426,7 +1430,7 @@
         playOrbTrophySound(orbColor);
         openModal({
           title,
-          orb: { cls: orbCls, label: orbLabel },
+          orb: { cls: orbCls, label: orbLabel, souvenirs },
           body: summary + extraNote,
           dismissable: false,
           choices: [
@@ -1464,6 +1468,36 @@
       const crippledLine = globalState.isCrippled
         ? " Spogląda krótko na twoją utykającą nogę. „Widzę, że poprzednia księga też nie puściła cię za darmo.”"
         : "";
+
+      if (!s.drwalAsked) {
+        openModal({
+          title: "Drwal (Ojciec)",
+          rightPortrait: "drwal",
+          rightName: "Drwal",
+          body:
+            `Zgarbiony mężczyzna w ciężkiej kapocie wyłania się spomiędzy drzew z białych kości. Na jego ramieniu połyskuje stara, zakrwawiona siekiera.${crippledLine}\n\n` +
+            "„Nie jedz niczego, co znajdziesz w tym lesie, obcy. Cukier trzyma tu dłużej niż łańcuch.”",
+          choices: [
+            {
+              label: "„Co tu robisz z tą zakrwawioną siekierą na skraju bagna?”",
+              onClick: () => {
+                s.drwalAsked = true;
+                openModal({
+                  title: "Drwal — Ślad Okruchów",
+                  rightPortrait: "drwal",
+                  rightName: "Drwal",
+                  body:
+                    "Drwal ciężko wzdycha i opiera topór o wyschnięty korzeń.\n\n" +
+                    "„Szukam mojego Jasia i Małgosi... choć boję się, że z tego, co weszło do pieca, wróciło coś zupełnie innego. Zostały po nich tylko białe ślady i zapach spalonego cukru. Powiedz, co zamierzasz z tym zrobić.”",
+                  choices: [{ label: "Przejdź do wyboru akcji", onClick: talkToDrwal }]
+                });
+              }
+            },
+            { label: "Odejdź bez słowa", onClick: closeModal }
+          ]
+        });
+        return;
+      }
 
       const choices = [];
       if (!s.knowsFatherTruth) {
@@ -1628,6 +1662,36 @@
           ? "\n\nNagle twój oswojony Wilk wysuwa się przed ciebie z niskim, gardłowym warkotem. Jego sierść staje dęba — bestia wyczuwa pod zapachem wanilii i karmelu ciężką woń spalonego ludzkiego mięsa."
           : "";
 
+      if (!s.malgosiaAsked) {
+        openModal({
+          title: "Małgosia",
+          rightPortrait: "malgosia",
+          rightName: "Małgosia",
+          body:
+            `Pośród wybielonych pni stoi drobna dziewczynka w fartuszku poplamionym gęstym karmelem. W jej głosie brzmi słodka, zbyt idealna melodia.${devourerNote}${wolfNote}\n\n` +
+            "„Zgubiłeś się w melasie, prawda? Dawno nikt nowy nie zaszedł tak daleko...”",
+          choices: [
+            {
+              label: "„Co robisz sama wśród tych kościanych drzew i skąd ten zapach karmelu?”",
+              onClick: () => {
+                s.malgosiaAsked = true;
+                openModal({
+                  title: "Małgosia — Zaproszenie do Katedry",
+                  rightPortrait: "malgosia",
+                  rightName: "Małgosia",
+                  body:
+                    "Dziewczynka przekrzywia głowę i uśmiecha się zbyt szeroko.\n\n" +
+                    "„Czekam na gości! Jaś pilnuje naszej klatki, a dalej stoi nasza Katedra z Piernika. Jesteśmy tacy głodni, a ty pachniesz jeszcze ciepłym życiem... Pójdziesz ze mną?”",
+                  choices: [{ label: "Przejdź do wyboru akcji", onClick: talkToMalgosia }]
+                });
+              }
+            },
+            { label: "„Zaczekaj na ścieżce — zbadam jeszcze bagna.”", onClick: closeModal }
+          ]
+        });
+        return;
+      }
+
       const choices = [];
       if (globalState.permanentWolf && !s.wolfWarned) {
         choices.push({
@@ -1679,6 +1743,37 @@
     function talkToJas() {
       const s = b2State;
       s.jasTalked = true;
+
+      if (!s.jasAsked) {
+        openModal({
+          title: "Jaś — Zardzewiała Klatka",
+          rightPortrait: "jas",
+          rightName: "Jaś",
+          body:
+            "Obok otwartej, zardzewiałej klatki kuca wychudzony chłopiec. Przesypuje między palcami garść białych zębów zamiast kamyków.\n\n" +
+            "„Nie podchodź za szybko... znowu mi burczy w brzuchu.”",
+          choices: [
+            {
+              label: "„Dlaczego siedzisz przy otwartej klatce? Co tu robisz?”",
+              onClick: () => {
+                s.jasAsked = true;
+                openModal({
+                  title: "Jaś — Nieustanny Głód",
+                  rightPortrait: "jas",
+                  rightName: "Jaś",
+                  body:
+                    "Chłopiec ściska zęby w dłoni tak mocno, aż bieleją mu kłykcie.\n\n" +
+                    "„Rzucałem okruchy, ale czarny kruk wszystko wydziobał. Zostały tylko zęby... Tak strasznie boli mnie brzuch. Masz coś ciepłego? Cokolwiek żywego albo słodkiego?”",
+                  choices: [{ label: "Przejdź do wyboru akcji", onClick: talkToJas }]
+                });
+              }
+            },
+            { label: "Cofnij się od klatki", onClick: closeModal }
+          ]
+        });
+        return;
+      }
+
       const choices = [];
 
       if (s.hasCrow && !s.jasCalmed) {
@@ -2390,7 +2485,7 @@
 
       const actors = [];
 
-      // Zbierane Okruchy Kości
+      // Zbierane Okruchy Kości (grafika z assets/items/okruch_kosci.png + miękki cień)
       for (const cr of s.crumbs) {
         if (cr.taken) continue;
         const sx = cr.x - camX;
@@ -2399,15 +2494,14 @@
         actors.push({
           sortY: cr.y,
           draw: () => {
-            drawPixelHalo(ctx, sx, sy, 20, "rgba(235, 224, 202, 0.14)");
-            rect(sx - 8, sy - 4, 16, 8, "#09070f");
-            rect(sx - 6, sy - 3, 6, 5, "#efe8d8");
-            rect(sx + 1, sy - 1, 5, 4, "#d4c9b4");
+            drawPixelHalo(ctx, sx, sy - 4, 20, "rgba(235, 224, 202, 0.14)");
+            drawGroundShadow(ctx, sx, sy + 4, 13, 4);
+            drawItemWorld(ctx, "okruchKosci", sx, sy - 5, 28);
           }
         });
       }
 
-      // Pierniki Pokusy (z ciepłą bursztynowo-czerwoną poświatą!)
+      // Pierniki Pokusy (grafika z assets/items/piernik_pokusy.png + ciepła poświata i miękki cień)
       for (const sw of s.sweets) {
         if (sw.taken) continue;
         const sx = sw.x - camX;
@@ -2417,13 +2511,9 @@
           sortY: sw.y,
           draw: () => {
             const pulse = 20 + Math.sin(t * 4 + sw.x) * 4;
-            drawPixelHalo(ctx, sx, sy, pulse, "rgba(224, 92, 62, 0.22)");
-            rect(sx - 8, sy - 10, 16, 18, "#09070f");
-            rect(sx - 6, sy - 8, 12, 14, "#9c5e2c");
-            rect(sx - 3, sy - 6, 2, 2, "#fff3dc");
-            rect(sx + 1, sy - 6, 2, 2, "#fff3dc");
-            rect(sx - 2, sy - 2, 4, 2, "#c9203b");
-            rect(sx - 2, sy + 2, 4, 2, "#c9203b");
+            drawPixelHalo(ctx, sx, sy - 6, pulse, "rgba(224, 92, 62, 0.22)");
+            drawGroundShadow(ctx, sx, sy + 5, 15, 5);
+            drawItemWorld(ctx, "piernikPokusy", sx, sy - 7, 32);
           }
         });
       }
@@ -2573,6 +2663,7 @@
             const wx = s.witch.x - camX;
             const wy = s.witch.y - camY;
             drawPixelHalo(ctx, wx, wy - 36, 36, "rgba(110, 212, 255, 0.18)");
+            drawGroundShadow(ctx, wx, wy + 3, 24, 7);
             drawAvatar(ctx, "czarownica", wx, wy + 4, 1.15, { phase: 0.2 });
           }
         });

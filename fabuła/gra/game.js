@@ -32,8 +32,10 @@
   const portraitRightCanvas = document.getElementById("portrait-right-canvas");
   const portraitRightNameEl = document.getElementById("portrait-right-name");
   const modalOrbWrapEl = document.getElementById("modal-orb-wrap");
+  const modalOrbHaloEl = document.getElementById("modal-orb-halo");
   const modalOrbEl = document.getElementById("modal-orb");
   const modalOrbCaptionEl = document.getElementById("modal-orb-caption");
+  const modalSouvenirsRowEl = document.getElementById("modal-souvenirs-row");
   const modalBodyEl = document.getElementById("modal-body");
   const modalChoicesLabelEl = document.getElementById("modal-choices-label");
   const modalChoicesEl = document.getElementById("modal-choices");
@@ -1297,6 +1299,21 @@
   }
 
   const itemIcons = buildItemIcons();
+  const itemImages = {};
+  for (const [key, src] of Object.entries(itemIcons)) {
+    const img = new Image();
+    img.src = src;
+    itemImages[key] = img;
+  }
+
+  function drawItemWorld(targetCtx, key, cx, cy, size = 32) {
+    const img = itemImages[key];
+    if (!img || !img.complete || img.naturalWidth === 0) return;
+    targetCtx.save();
+    targetCtx.imageSmoothingEnabled = false;
+    targetCtx.drawImage(img, Math.round(cx - size / 2), Math.round(cy - size / 2), size, size);
+    targetCtx.restore();
+  }
 
   function getSouvenirIcon(name = "") {
     const n = name.toLowerCase();
@@ -1405,14 +1422,25 @@
   function drawGroundShadow(targetCtx, cx, footY, rx, ry) {
     const x = Math.round(cx);
     const y = Math.round(footY);
-    targetCtx.fillStyle = "rgba(0, 0, 0, 0.42)";
-    targetCtx.fillRect(Math.round(x - rx), Math.round(y - ry), Math.round(rx * 2), Math.round(ry * 2));
-    targetCtx.fillStyle = "rgba(0, 0, 0, 0.22)";
-    targetCtx.fillRect(Math.round(x - rx * 1.22), Math.round(y - ry * 0.65), Math.round(rx * 2.44), Math.round(ry * 1.3));
+    const rX = Math.max(4, rx);
+    const rY = Math.max(2, ry);
+    targetCtx.save();
+    targetCtx.translate(x, y);
+    targetCtx.scale(1, rY / rX);
+    const grad = targetCtx.createRadialGradient(0, 0, rX * 0.12, 0, 0, rX * 1.15);
+    grad.addColorStop(0, "rgba(0, 0, 0, 0.52)");
+    grad.addColorStop(0.55, "rgba(0, 0, 0, 0.34)");
+    grad.addColorStop(0.84, "rgba(0, 0, 0, 0.12)");
+    grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    targetCtx.fillStyle = grad;
+    targetCtx.beginPath();
+    targetCtx.arc(0, 0, rX * 1.15, 0, Math.PI * 2);
+    targetCtx.fill();
+    targetCtx.restore();
   }
 
   function drawPlayerWorld(targetCtx, cx, footY) {
-    drawGroundShadow(targetCtx, cx, footY - 1, 18, 4);
+    drawGroundShadow(targetCtx, cx, footY - 1, 19, 6);
     drawAvatar(targetCtx, "player", cx, footY, 1.25, {
       dirRow: player.dirRow,
       frameIdx: player.moving ? player.animFrame : AVATAR_SPECS.player.idleFrame,
@@ -1422,7 +1450,7 @@
   }
 
   function drawGrandmaWorld(targetCtx, cx, footY, flipX = false) {
-    drawGroundShadow(targetCtx, cx, footY - 1, 20, 4);
+    drawGroundShadow(targetCtx, cx, footY - 1, 22, 6);
     drawAvatar(targetCtx, "grandma", cx, footY, 1.2, {
       flipX,
       phase: 0.2
@@ -1770,13 +1798,39 @@
       modalPortraitsEl.classList.add("hidden");
     }
 
-    // Kula zakończenia
+    // Kula zakończenia + zdobyte Pamiątki (grafiki z assets/items/)
     if (orb) {
       modalOrbWrapEl.classList.remove("hidden");
-      modalOrbEl.className = "orb-display " + orb.cls;
+      const orbIconSrc =
+        orb.cls === "orb-gold"
+          ? itemIcons.orbGold
+          : orb.cls === "orb-crimson"
+          ? itemIcons.orbCrimson
+          : itemIcons.orbBlue;
+      modalOrbHaloEl.className = "orb-halo " + orb.cls;
+      modalOrbEl.src = orbIconSrc;
+      modalOrbEl.alt = orb.label || "Kula Fabuły";
       modalOrbCaptionEl.textContent = orb.label;
+      if (modalSouvenirsRowEl) {
+        if (orb.souvenirs && orb.souvenirs.length > 0) {
+          modalSouvenirsRowEl.innerHTML = orb.souvenirs
+            .map(
+              (s) =>
+                `<span class="modal-souvenir-badge"><img src="${getSouvenirIcon(s.name)}" alt="${s.name}" /><span>${s.name}</span></span>`
+            )
+            .join("");
+          modalSouvenirsRowEl.classList.remove("hidden");
+        } else {
+          modalSouvenirsRowEl.innerHTML = "";
+          modalSouvenirsRowEl.classList.add("hidden");
+        }
+      }
     } else {
       modalOrbWrapEl.classList.add("hidden");
+      if (modalSouvenirsRowEl) {
+        modalSouvenirsRowEl.innerHTML = "";
+        modalSouvenirsRowEl.classList.add("hidden");
+      }
     }
 
     // Treść rozmowy / narracji
@@ -4243,7 +4297,7 @@
       draw: () => {
         const fx = Math.round(libFool.x) - camX;
         const fy = Math.round(libFool.y + 24) - camY;
-        rect(fx - 38, fy - 12, 76, 16, "rgba(0,0,0,0.46)");
+        drawGroundShadow(ctx, fx, fy - 3, 38, 10);
         drawAvatar(ctx, "foolLibrary", fx, fy, 1.45, { phase: 0.1 });
       }
     });
@@ -4261,7 +4315,7 @@
             drawPixelHalo(ctx, bx, by + 2, 42, haloCol);
             drawPixelHalo(ctx, bx, by - 62, 30, "rgba(242, 185, 110, 0.14)");
           }
-          rect(bx - 24, by + 2, 48, 12, "rgba(0,0,0,0.44)");
+          drawGroundShadow(ctx, bx, by + 7, 25, 7);
           ctx.imageSmoothingEnabled = false;
           ctx.drawImage(isOpen ? b.openCanvas : b.closedCanvas, bx - 36, by - 82);
         }
@@ -4275,7 +4329,7 @@
         draw: () => {
           const wx = Math.round(libWolfFollower.x) - camX;
           const wy = Math.round(libWolfFollower.y + 10) - camY;
-          rect(wx - 28, wy - 7, 56, 11, "rgba(0,0,0,0.44)");
+          drawGroundShadow(ctx, wx, wy - 2, 29, 7);
           drawAvatar(ctx, "wolf", wx, wy, 1.05, {
             dirRow: libWolfFollower.dirRow,
             frameIdx: libWolfFollower.moving ? libWolfFollower.animFrame : AVATAR_SPECS.wolf.idleFrame,
@@ -4828,24 +4882,7 @@
       }, OUT, 2)
     };
 
-    // Ręcznie pikselowana dzika Sałata (subtelnie widoczna w mroku lasu)
-    const LETTUCE_ART = [
-      "....3333....",
-      "..3444322...",
-      ".344332211..",
-      "33432221110.",
-      "23222111100.",
-      ".221111000..",
-      "..1100000..."
-    ];
-    const lettuce = renderAsciiSprite(
-      LETTUCE_ART,
-      { "0": "#14301f", "1": "#1f4a2e", "2": "#2e7040", "3": "#4da159", "4": "#8ad483" },
-      3,
-      OUT
-    );
-
-    return { pines, oaks, birches, bushes, stump, rock, lettuce };
+    return { pines, oaks, birches, bushes, stump, rock };
   }
 
   // Generowanie naturalnego rozłożenia drzew (Poisson-Disc + wypełnienie krawędzi krzewami)
@@ -5679,8 +5716,10 @@
       hasBasket: false,
       knowsHunterPlan: false,
       hunterTalked: false,
+      hunterAsked: false,
       wolfProbed: false,
       kapturekProbed: false,
+      grandmaAsked: false,
       wolfState: "unmet", // "unmet" | "wild" | "threatened" | "friendly" | "slain_by_kapturek"
       kapturekState: "waiting", // "waiting" | "following" | "dead" | "devourer"
       hunter: createForestWanderNpc({
@@ -5786,7 +5825,7 @@
       playOrbTrophySound(orbColor);
       openModal({
         title,
-        orb: { cls: orbCls, label: orbLabel },
+        orb: { cls: orbCls, label: orbLabel, souvenirs },
         body: summary + extraNote,
         dismissable: false,
         choices: [
@@ -5817,11 +5856,41 @@
     }
   }
 
-  // Konwersacja: Myśliwy (wieloetapowa, tajemnicza)
+  // Konwersacja: Myśliwy (najpierw pytanie wprowadzające, potem permanentnie znika i odblokowuje akcje)
   function talkToHunter() {
     const fs = forestState;
     fs.hunterTalked = true;
     const canTakeRifle = !fs.hasRifle && fs.wolfState !== "friendly" && fs.wolfState !== "slain_by_kapturek";
+
+    if (!fs.hunterAsked) {
+      openModal({
+        title: "Myśliwy",
+        rightPortrait: "hunter",
+        rightName: "Myśliwy",
+        body:
+          "Mężczyzna stoi nieruchomo w cieniu sosen, oparty o lufę dwururki. Nawet gdy oddycha, z jego ust nie unosi się para.\n\n" +
+          "„Kolejny wędrowiec z zapachem starego papieru na płaszczu. Jeśli szukasz dziewczyny w czerwieni, idź do serca labiryntu. Tylko uważaj — w tym borze nie każde mięso wie, że jest zwierzyną.”",
+        choices: [
+          {
+            label: "„Co właściwie tu robisz pośrodku mroku z nabitą strzelbą?”",
+            onClick: () => {
+              fs.hunterAsked = true;
+              openModal({
+                title: "Myśliwy — Łowy w Pętli",
+                rightPortrait: "hunter",
+                rightName: "Myśliwy",
+                body:
+                  "Myśliwy przesuwa kciukiem po kurku dwururki i uśmiecha się krzywo.\n\n" +
+                  "„Pilnuję porządku, Wędrowcze. W tej baśni wszyscy udają ofiary, dopóki nie zapadnie noc. Ktoś musi dopilnować, żeby ścieżka do chatki skończyła się tak, jak powinna... albo żeby w końcu ucichła na dobre. Teraz mów — czego ode mnie chcesz?”",
+                choices: [{ label: "Przejdź do wyboru akcji", onClick: talkToHunter }]
+              });
+            }
+          },
+          { label: "Odejdź bez słowa", onClick: closeModal }
+        ]
+      });
+      return;
+    }
 
     const choices = [];
     if (!fs.knowsHunterPlan) {
@@ -5975,31 +6044,44 @@
     });
   }
 
-  // Konwersacja: Wilk (wieloetapowa, tajemnicza + pełnoekranowa scena ofiary z Patrika)
+  // Konwersacja: Wilk (najpierw pytanie, potem permanentnie znika i pojawiają się opcje akcji)
   function talkToWolf() {
     const fs = forestState;
-    const choices = [];
 
     if (!fs.wolfProbed) {
-      choices.push({
-        label: "„Mówisz jak człowiek. Czym właściwie jest ten las i dziewczyna w środku?”",
-        style: "truth",
-        onClick: () => {
-          fs.wolfProbed = true;
-          globalState.insight++;
-          updateHud();
-          openModal({
-            title: "Wilk — Głos Głodu",
-            rightPortrait: "wolf",
-            rightName: "Wilk",
-            body:
-              "Wilk kładzie łeb nisko przy korzeniach. Jego żółte ślepia nie mają w sobie dzikości — raczej stare, ludzkie zmęczenie.\n\n" +
-              "„Ona nie boi się moich kłów, Wędrowcze. W poprzednich kołach uciekała — teraz stoi pośrodku ścieżki i czeka, aż dam jej powód, by zedrzeć ze mnie skórę. Mówi, że kocha tylko to, co może zamknąć w sobie. A człowiek ze strzelbą? On nie poluje na mnie. On przyszedł po staruszkę za mchem.”",
-            choices: [{ label: "Wróć do decyzji (Wgląd +1)", onClick: talkToWolf }]
-          });
-        }
+      openModal({
+        title: "Wilk",
+        rightPortrait: "wolf",
+        rightName: "Wilk",
+        body:
+          "Z mroku między korzeniami wyłania się chuda, ogromna sylwetka o futrze posklejanym żywicą i błotem. Zamiast warkotu słyszysz chrapliwy szept.\n\n" +
+          "„Czuję ją stąd — stoi w środku labiryntu i niesie w koszyku coś, co wcale nie pachnie chlebem. Mój głód rozrywa mi żebra... Przyniosłeś mi ofiarę, czy tylko kolejne kłamstwo?”",
+        choices: [
+          {
+            label: "„Mówisz jak człowiek. Co tu robisz i czym właściwie jest ten las?”",
+            style: "truth",
+            onClick: () => {
+              fs.wolfProbed = true;
+              globalState.insight++;
+              updateHud();
+              openModal({
+                title: "Wilk — Głos Głodu",
+                rightPortrait: "wolf",
+                rightName: "Wilk",
+                body:
+                  "Wilk kładzie łeb nisko przy korzeniach. Jego żółte ślepia nie mają w sobie dzikości — raczej stare, ludzkie zmęczenie.\n\n" +
+                  "„Ona nie boi się moich kłów, Wędrowcze. W poprzednich kołach uciekała — teraz stoi pośrodku ścieżki i czeka, aż dam jej powód, by zedrzeć ze mnie skórę. Mówi, że kocha tylko to, co może zamknąć w sobie. A człowiek ze strzelbą? On nie poluje na mnie. On przyszedł po staruszkę za mchem.”",
+                choices: [{ label: "Przejdź do wyboru akcji (Wgląd +1)", onClick: talkToWolf }]
+              });
+            }
+          },
+          { label: "Wycofaj się w ciszy", onClick: closeModal }
+        ]
       });
+      return;
     }
+
+    const choices = [];
 
     if (fs.hasRabbit) {
       choices.push({
@@ -6195,73 +6277,99 @@
       return;
     }
 
-    // 2. Wilk oswojony ofiarą z Patrika -> głęboka rozmowa z Kapturkiem
+    // 2. Wilk oswojony ofiarą z Patrika -> najpierw pytanie, potem opcje akcji
     if (fs.wolfState === "friendly") {
-      const choices = [];
       if (!fs.kapturekProbed) {
-        choices.push({
-          label: "„Nie boisz się go. Co właściwie niesiesz w tym koszyku?”",
-          style: "truth",
-          onClick: () => {
-            fs.kapturekProbed = true;
-            globalState.insight++;
-            updateHud();
-            openModal({
-              title: "Czerwony Kapturek — Zapach Żelaza",
-              rightPortrait: "kapturek",
-              rightName: "Czerwony Kapturek",
-              body:
-                "Dziewczyna unosi rąbek czerwonej chusty tylko na sekundę — pod bochenkiem chleba błyska stal noża do skórowania.\n\n" +
-                "„Trochę wina, trochę ziół... i coś na wypadek, gdyby miłość wymagała otwarcia czyjegoś serca dosłownie. Babcia zawsze mówiła, że w tym lesie przeżywa tylko ten, kto pierwszy połknie cudzy głód. Ty go ujarzmiłeś. To... fascynujące.”",
-              choices: [{ label: "Wróć do rozmowy (Wgląd +1)", onClick: talkToKapturek }]
-            });
-          }
+        openModal({
+          title: "Czerwony Kapturek",
+          rightPortrait: "kapturek",
+          rightName: "Czerwony Kapturek",
+          body:
+            "Dziewczyna pochyla się lekko, przyglądając się oswojonemu Wilkowi przy twojej nodze. Na jej bladej twarzy pojawia się cień niepokojącego podziwu.\n\n" +
+            "„Na jego pysku wciąż schnie krew małego stworzenia... Nakarmiłeś bestię czyjąś niewinnością, żeby słuchała twojego głosu. Zaprowadzisz nas oboje do Chatki Babci, Wędrowcze?”",
+          choices: [
+            {
+              label: "„Nie boisz się go. Co tu robisz i co właściwie niesiesz w tym koszyku?”",
+              style: "truth",
+              onClick: () => {
+                fs.kapturekProbed = true;
+                globalState.insight++;
+                updateHud();
+                openModal({
+                  title: "Czerwony Kapturek — Zapach Żelaza",
+                  rightPortrait: "kapturek",
+                  rightName: "Czerwony Kapturek",
+                  body:
+                    "Dziewczyna unosi rąbek czerwonej chusty tylko na sekundę — pod bochenkiem chleba błyska stal noża do skórowania.\n\n" +
+                    "„Trochę wina, trochę ziół... i coś na wypadek, gdyby miłość wymagała otwarcia czyjegoś serca dosłownie. Babcia zawsze mówiła, że w tym lesie przeżywa tylko ten, kto pierwszy połknie cudzy głód. Ty go ujarzmiłeś. To... fascynujące.”",
+                  choices: [{ label: "Przejdź do wyboru akcji (Wgląd +1)", onClick: talkToKapturek }]
+                });
+              }
+            },
+            { label: "„Zaczekaj tutaj chwilę.”", onClick: closeModal }
+          ]
         });
+        return;
       }
-      choices.push({
-        label: "„Chodźmy. Odprowadzimy cię z Wilkiem pod próg Babci.”",
-        onClick: () => {
-          fs.kapturekState = "following";
-          fs.kapturek.active = false;
-          fs.hasBasket = true;
-          activateFollower(fs.followers.kapturek, fs.kapturek.x, fs.kapturek.y, 1, "kapturek");
-          updateHud();
-          closeModal();
-        }
-      });
 
       openModal({
         title: "Czerwony Kapturek",
         rightPortrait: "kapturek",
         rightName: "Czerwony Kapturek",
         body:
-          "Dziewczyna pochyla się lekko, przyglądając się oswojonemu Wilkowi przy twojej nodze. Na jej bladej twarzy pojawia się cień niepokojącego podziwu.\n\n" +
-          "„Na jego pysku wciąż schnie krew małego stworzenia... Nakarmiłeś bestię czyjąś niewinnością, żeby słuchała twojego głosu. Zaprowadzisz nas oboje do Chatki Babci, Wędrowcze?”",
-        choices
+          "Dziewczyna poprawia wiklinowy koszyk i spogląda spokojnie na oswojonego Wilka u twego boku.\n\n" +
+          "„Wiesz już, co niosę pod chustą. Ruszamy więc w stronę Chatki Babci?”",
+        choices: [
+          {
+            label: "„Chodźmy. Odprowadzimy cię z Wilkiem pod próg Babci.”",
+            onClick: () => {
+              fs.kapturekState = "following";
+              fs.kapturek.active = false;
+              fs.hasBasket = true;
+              activateFollower(fs.followers.kapturek, fs.kapturek.x, fs.kapturek.y, 1, "kapturek");
+              updateHud();
+              closeModal();
+            }
+          },
+          { label: "„Zaczekaj jeszcze chwilę.”", onClick: closeModal }
+        ]
       });
       return;
     }
 
-    // 3. Wilk jeszcze nie został spotkany
-    const choices = [];
+    // 3. Wilk jeszcze nie został spotkany -> najpierw pytanie, potem opcje akcji
     if (!fs.kapturekProbed) {
-      choices.push({
-        label: "„Stoisz sama pośrodku mroku i wcale nie drżysz. Czego tu szukasz?”",
-        style: "truth",
-        onClick: () => {
-          fs.kapturekProbed = true;
-          openModal({
-            title: "Czerwony Kapturek — Grzech Obsesji",
-            rightPortrait: "kapturek",
-            rightName: "Czerwony Kapturek",
-            body:
-              "Jej palce powoli gładzą brzeg szkarłatnego kaptura. Z oddali niesie się ciche stąpanie łap w paprociach.\n\n" +
-              "„Wszyscy mówią, że mam uciekać przed Wilkiem. Ale jak uciekać przed jedyną istotą w tym lesie, która potrafi pragnąć tak mocno, że aż boli? Jeśli ktoś odejdzie, przestaje być mój. Dopiero kiedy go pochłoniesz — albo włożysz na siebie — zostaje na zawsze.”",
-            choices: [{ label: "Wróć do rozmowy", onClick: talkToKapturek }]
-          });
-        }
+      openModal({
+        title: "Czerwony Kapturek",
+        rightPortrait: "kapturek",
+        rightName: "Czerwony Kapturek",
+        body:
+          "Pośrodku rozdroża stoi drobna dziewczyna w ciemnoszkarłatnym płaszczu. Jej oczy są zbyt spokojne, a z wiklinowego koszyka sączy się słodkawa woń wina i żelaza.\n\n" +
+          "„Słyszę ciężki oddech w krzakach od godziny. Nie mam nic przeciwko temu, by w końcu wyszedł... ale wolałabym nie iść do Babci z pustymi rękami. Pomóż mi zdecydować, jak skończy się ten spacer.”",
+        choices: [
+          {
+            label: "„Stoisz sama pośrodku mroku i wcale nie drżysz. Co tu robisz?”",
+            style: "truth",
+            onClick: () => {
+              fs.kapturekProbed = true;
+              openModal({
+                title: "Czerwony Kapturek — Grzech Obsesji",
+                rightPortrait: "kapturek",
+                rightName: "Czerwony Kapturek",
+                body:
+                  "Jej palce powoli gładzą brzeg szkarłatnego kaptura. Z oddali niesie się ciche stąpanie łap w paprociach.\n\n" +
+                  "„Wszyscy mówią, że mam uciekać przed Wilkiem. Ale jak uciekać przed jedyną istotą w tym lesie, która potrafi pragnąć tak mocno, że aż boli? Jeśli ktoś odejdzie, przestaje być mój. Dopiero kiedy go pochłoniesz — albo włożysz na siebie — zostaje na zawsze.”",
+                choices: [{ label: "Przejdź do wyboru akcji", onClick: talkToKapturek }]
+              });
+            }
+          },
+          { label: "„Zaczekaj tutaj — najpierw zbadam resztę tego lasu.”", onClick: closeModal }
+        ]
       });
+      return;
     }
+
+    const choices = [];
 
     if (fs.hasRifle) {
       choices.push({
@@ -6312,9 +6420,37 @@
       return;
     }
 
-    const choices = [];
+    if (!fs.grandmaAsked) {
+      openModal({
+        title: "Chatka Babci",
+        rightPortrait: "grandma",
+        rightName: "Babcia",
+        body:
+          "Stara kobieta stoi w półmroku ganku. Nad jej głową, wyryty w futrynie drzwi, majaczy zatarty Żółty Znak, a w głębi lasu słychać powolne kroki na mokrych liściach.\n\n" +
+          "„Dotarłeś aż tutaj, przybyszu. W tym lesie nikt nie przekracza mojego progu bez powodu.”",
+        choices: [
+          {
+            label: "„Babciu... co tu się właściwie dzieje i dlaczego na twoich drzwiach wyryto ten znak?”",
+            onClick: () => {
+              fs.grandmaAsked = true;
+              openModal({
+                title: "Babcia — Pamięć Lasu",
+                rightPortrait: "grandma",
+                rightName: "Babcia",
+                body:
+                  "Babcia dotyka drżącą dłonią zatartego znaku na framudze. W jej oczach odbija się zimny blask księżyca.\n\n" +
+                  "„Czekam tu, odkąd ten bór zamknął się w pętli. Każdy, kto przychodzi pod moje drzwi, niesie ze sobą czyjąś śmierć albo kłamstwo. Teraz to ty zdecydujesz, jak zamknie się ta księga.”",
+                choices: [{ label: "Przejdź do wyboru akcji", onClick: talkToGrandmaFinal }]
+              });
+            }
+          },
+          { label: "Cofnij się od progu", onClick: closeModal }
+        ]
+      });
+      return;
+    }
 
-    // SCENARIUSZ 0: Kapturek w Wilczej Skórze (Pożeraczka!)
+    const choices = [];
     if (fs.kapturekState === "devourer") {
       choices.push({
         label: "Odstąp od progu i pozwól Pożeraczce wejść do Chatki Babci",
@@ -7305,14 +7441,14 @@
 
     const fs = forestState;
 
-    // 2. Szczegółowe Sałaty przy ścieżkach (na ziemi, przed postaciami i koronami drzew)
+    // 2. Dzika Sałata przy ścieżkach (grafika z assets/items/dzika_salata.png + miękki cień)
     for (const l of fs.lettuces) {
       if (l.taken) continue;
       const lx = Math.round(l.x) - camX;
       const ly = Math.round(l.y) - camY;
-      rect(lx - 18, ly - 2, 36, 10, "rgba(0,0,0,0.36)");
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(forestWorld.spritesSet.lettuce, lx - 22, ly - 24);
+      drawPixelHalo(ctx, lx, ly - 4, 20, "rgba(116, 198, 122, 0.14)");
+      drawGroundShadow(ctx, lx, ly + 4, 15, 5);
+      drawItemWorld(ctx, "lettuce", lx, ly - 6, 32);
     }
 
     // 3. Y-sorting wszystkich obiektów (drzewa, krzewy, Chatka Babci, NPC, towarzysze, gracz)
@@ -7372,9 +7508,7 @@
           const rx = Math.round(r.x) - camX;
           const ry = Math.round(r.y) - camY;
           const shScale = r.animFrame === 1 ? 0.74 : r.animFrame === 2 ? 0.88 : 1.0;
-          const shW = Math.round(30 * shScale);
-          const shH = Math.max(4, Math.round(7 * shScale));
-          rect(rx - Math.round(shW / 2), ry - Math.round(shH / 2) - 1, shW, shH, "rgba(0,0,0,0.38)");
+          drawGroundShadow(ctx, rx, ry - 1, Math.round(16 * shScale), Math.max(3, Math.round(5 * shScale)));
           drawAvatar(ctx, "patrik", rx, ry, 0.9, {
             dirRow: r.dirRow,
             frameIdx: r.animFrame,
@@ -7391,7 +7525,7 @@
         draw: () => {
           const hx = Math.round(fs.hunter.x) - camX;
           const hy = Math.round(fs.hunter.y) - camY;
-          rect(hx - 22, hy - 5, 44, 9, "rgba(0,0,0,0.42)");
+          drawGroundShadow(ctx, hx, hy - 1, 23, 6);
           drawAvatar(ctx, "hunter", hx, hy, 1.25, {
             dirRow: fs.hunter.dirRow,
             frameIdx: fs.hunter.moving ? fs.hunter.animFrame : AVATAR_SPECS.hunter.idleFrame,
@@ -7408,7 +7542,7 @@
         draw: () => {
           const wx = Math.round(fs.wolf.x) - camX;
           const wy = Math.round(fs.wolf.y) - camY;
-          rect(wx - 28, wy - 6, 56, 10, "rgba(0,0,0,0.42)");
+          drawGroundShadow(ctx, wx, wy - 2, 29, 7);
           drawAvatar(ctx, "wolf", wx, wy, 1.05, {
             dirRow: fs.wolf.dirRow,
             frameIdx: fs.wolf.moving ? fs.wolf.animFrame : AVATAR_SPECS.wolf.idleFrame,
@@ -7425,7 +7559,7 @@
         draw: () => {
           const kx = Math.round(fs.kapturek.x) - camX;
           const ky = Math.round(fs.kapturek.y) - camY;
-          rect(kx - 16, ky - 5, 32, 8, "rgba(0,0,0,0.4)");
+          drawGroundShadow(ctx, kx, ky - 1, 17, 5);
           drawAvatar(ctx, "kapturek", kx, ky, 1.25, {
             dirRow: fs.kapturek.dirRow,
             frameIdx: fs.kapturek.moving ? fs.kapturek.animFrame : AVATAR_SPECS.kapturek.idleFrame,
@@ -7444,7 +7578,7 @@
         draw: () => {
           const wx = Math.round(wf.x) - camX;
           const wy = Math.round(wf.y + 6) - camY;
-          rect(wx - 28, wy - 6, 56, 10, "rgba(0,0,0,0.42)");
+          drawGroundShadow(ctx, wx, wy - 2, 29, 7);
           drawAvatar(ctx, "wolf", wx, wy, 1.05, {
             dirRow: wf.dirRow,
             frameIdx: wf.moving ? wf.animFrame : AVATAR_SPECS.wolf.idleFrame,
@@ -7465,7 +7599,7 @@
           const kx = Math.round(kf.x) - camX;
           const ky = Math.round(kf.y + 6) - camY;
           const kKey = isDevourer ? "kapturekWolf" : "kapturek";
-          rect(kx - 16, ky - 5, 32, 8, "rgba(0,0,0,0.4)");
+          drawGroundShadow(ctx, kx, ky - 1, 17, 5);
           drawAvatar(ctx, kKey, kx, ky, 1.25, {
             dirRow: kf.dirRow,
             frameIdx: kf.moving ? kf.animFrame : AVATAR_SPECS[kKey].idleFrame,
@@ -7947,6 +8081,7 @@
         camera,
         globalState,
         itemIcons,
+        drawItemWorld,
         snapCamera,
         resetPlayerTrail,
         activateFollower,
