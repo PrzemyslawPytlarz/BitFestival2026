@@ -4437,7 +4437,7 @@
     { id: "clearing2", x: 3660, y: 580,  rx: 270, ry: 220, kind: "clearing", zone: "Polana II (Północno-Wschodnia)" },
     { id: "clearing3", x: 1140, y: 2220, rx: 265, ry: 220, kind: "clearing", zone: "Polana III (Południowo-Zachodnia)" },
     { id: "center",    x: 2240, y: 1460, rx: 205, ry: 175, kind: "center",   zone: "Środek Lasu" },
-    { id: "grandma",   x: 3920, y: 2300, rx: 295, ry: 255, kind: "grandma",  zone: "Najdalszy Punkt — Chatka Babci" },
+    { id: "grandma",   x: 3920, y: 2335, rx: 295, ry: 215, kind: "grandma",  zone: "Najdalszy Punkt — Chatka Babci" },
     { id: "nA", x: 640,  y: 1200, rx: 110, ry: 98,  kind: "nook" },
     { id: "nB", x: 2040, y: 400,  rx: 115, ry: 100, kind: "nook" },
     { id: "nC", x: 2860, y: 740,  rx: 115, ry: 105, kind: "nook" },
@@ -4476,8 +4476,7 @@
     ["nG",        [2680, 2320], "nH",        64],
     ["nK",        [2890, 1880], "nH",        62],
     ["nE",        [3240, 1680], "nH",        64],
-    ["nH",        [3420, 2280], "grandma",   74],
-    ["nI",        [4060, 1880], "grandma",   66]
+    ["nH",        [3420, 2280], "grandma",   74]
   ];
 
   // Chatka Babci (stała pozycja w najdalszym punkcie lasu + solidny kolider ścian)
@@ -4924,7 +4923,7 @@
       return (
         x > FOREST_COTTAGE_COLLIDER.x - pad &&
         x < FOREST_COTTAGE_COLLIDER.x + FOREST_COTTAGE_COLLIDER.w + pad &&
-        y > FOREST_COTTAGE_COLLIDER.y - pad - 40 &&
+        y > FOREST_COTTAGE_COLLIDER.y - 26 &&
         y < FOREST_COTTAGE_COLLIDER.y + FOREST_COTTAGE_COLLIDER.h + pad + 50
       );
     }
