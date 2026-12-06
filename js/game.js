@@ -56,20 +56,20 @@
   // ============================================================================
   const BGM_TRACKS = {
     library: {
-      src: "../soundtracks/biblioteka_10657.mp3",
+      src: "assets/audio/biblioteka_10657.mp3",
       baseVolume: 0.42,
       loopStart: 0.0,
       loopTriggerAt: 85.0, // dur ~91.48s, lastStrong ~90.5s -> 5.5s miękkiego przenikania
       loopFadeSec: 5.5
     },
     forest: {
-      src: "../soundtracks/ksiega1_czerwony_kapturek_8853.mp3",
+      src: "assets/audio/ksiega1_czerwony_kapturek_8853.mp3",
       baseVolume: 0.44,
       loopStart: 0.0,
       loopTriggerAt: 187.0, // dur ~197.45s, lastStrong ~193.0s -> 6.0s miękkiego przenikania
       loopFadeSec: 6.0
     },
-    // Architektura gotowa pod przyszły soundtrack Księgi II (wystarczy dodać MP3 do soundtracks/ i wpisać ścieżkę w src)
+    // Architektura gotowa pod przyszły soundtrack Księgi II (wystarczy dodać MP3 do assets/audio/ i wpisać ścieżkę w src)
     gingerbread: {
       src: null,
       baseVolume: 0.44,
@@ -721,7 +721,7 @@
   }
 
   // ============================================================================
-  // ŁADOWANIE ANIMOWANYCH AWATARÓW POSTACI (folder ../assets/)
+  // ŁADOWANIE ANIMOWANYCH AWATARÓW POSTACI (folder assets/characters/)
   // ============================================================================
   const DIR_ROW = {
     down: 0,
@@ -752,13 +752,14 @@
     return SECTOR_TO_DIR_ROW[sector];
   }
 
-  const ASSETS_ROOT = "../assets";
+  const ASSETS_ROOT = "assets";
+  const CHARACTERS_ROOT = `${ASSETS_ROOT}/characters`;
 
   const AVATAR_SPECS = {
     player: {
       type: "walk8",
-      src: `${ASSETS_ROOT}/maincharacter/spritesheet_walk_8dir.png`,
-      icon: `${ASSETS_ROOT}/maincharacter/base.png`,
+      src: `${CHARACTERS_ROOT}/maincharacter/spritesheet_walk_8dir.png`,
+      icon: `${CHARACTERS_ROOT}/maincharacter/base.png`,
       fw: 44,
       fh: 72,
       frames: 4,
@@ -769,8 +770,8 @@
     },
     playerProlog: {
       type: "idle",
-      src: `${ASSETS_ROOT}/maincharacter_prolog/spritesheet_idle.png`,
-      icon: `${ASSETS_ROOT}/maincharacter_prolog/base.png`,
+      src: `${CHARACTERS_ROOT}/maincharacter_prolog/spritesheet_idle.png`,
+      icon: `${CHARACTERS_ROOT}/maincharacter_prolog/base.png`,
       fw: 44,
       fh: 72,
       frames: 4,
@@ -779,8 +780,8 @@
     },
     foolProlog: {
       type: "idle",
-      src: `${ASSETS_ROOT}/glupiec_prolog/spritesheet_idle.png`,
-      icon: `${ASSETS_ROOT}/glupiec_prolog/base.png`,
+      src: `${CHARACTERS_ROOT}/glupiec_prolog/spritesheet_idle.png`,
+      icon: `${CHARACTERS_ROOT}/glupiec_prolog/base.png`,
       fw: 61,
       fh: 69,
       frames: 4,
@@ -789,8 +790,8 @@
     },
     foolLibrary: {
       type: "idle",
-      src: `${ASSETS_ROOT}/glupiec_biblioteka/spritesheet_idle.png`,
-      icon: `${ASSETS_ROOT}/glupiec_biblioteka/base.png`,
+      src: `${CHARACTERS_ROOT}/glupiec_biblioteka/spritesheet_idle.png`,
+      icon: `${CHARACTERS_ROOT}/glupiec_biblioteka/base.png`,
       fw: 63,
       fh: 68,
       frames: 4,
@@ -799,8 +800,8 @@
     },
     grandma: {
       type: "idle",
-      src: `${ASSETS_ROOT}/babcia/spritesheet_idle.png`,
-      icon: `${ASSETS_ROOT}/babcia/base.png`,
+      src: `${CHARACTERS_ROOT}/babcia/spritesheet_idle.png`,
+      icon: `${CHARACTERS_ROOT}/babcia/base.png`,
       fw: 56,
       fh: 72,
       frames: 4,
@@ -809,8 +810,8 @@
     },
     hunter: {
       type: "walk8",
-      src: `${ASSETS_ROOT}/mysliwy/spritesheet_walk_8dir.png`,
-      icon: `${ASSETS_ROOT}/mysliwy/base.png`,
+      src: `${CHARACTERS_ROOT}/mysliwy/spritesheet_walk_8dir.png`,
+      icon: `${CHARACTERS_ROOT}/mysliwy/base.png`,
       fw: 64,
       fh: 74,
       frames: 4,
@@ -821,8 +822,8 @@
     },
     wolf: {
       type: "walk8",
-      src: `${ASSETS_ROOT}/wilk/spritesheet_walk_8dir.png`,
-      icon: `${ASSETS_ROOT}/wilk/base.png`,
+      src: `${CHARACTERS_ROOT}/wilk/spritesheet_walk_8dir.png`,
+      icon: `${CHARACTERS_ROOT}/wilk/base.png`,
       fw: 88,
       fh: 66,
       frames: 4,
@@ -833,8 +834,8 @@
     },
     kapturek: {
       type: "walk8",
-      src: `${ASSETS_ROOT}/czerwony_kapturek/spritesheet_walk_8dir.png`,
-      icon: `${ASSETS_ROOT}/czerwony_kapturek/base.png`,
+      src: `${CHARACTERS_ROOT}/czerwony_kapturek/spritesheet_walk_8dir.png`,
+      icon: `${CHARACTERS_ROOT}/czerwony_kapturek/base.png`,
       fw: 40,
       fh: 62,
       frames: 4,
@@ -845,8 +846,8 @@
     },
     kapturekWolf: {
       type: "walk8",
-      src: `${ASSETS_ROOT}/czerwony_kapturek_w_skorze_wilka/spritesheet_walk_8dir.png`,
-      icon: `${ASSETS_ROOT}/czerwony_kapturek_w_skorze_wilka/base.png`,
+      src: `${CHARACTERS_ROOT}/czerwony_kapturek_w_skorze_wilka/spritesheet_walk_8dir.png`,
+      icon: `${CHARACTERS_ROOT}/czerwony_kapturek_w_skorze_wilka/base.png`,
       fw: 40,
       fh: 62,
       frames: 4,
@@ -857,8 +858,8 @@
     },
     patrik: {
       type: "walk8",
-      src: `${ASSETS_ROOT}/Patrik/spritesheet_walk_8dir.png`,
-      icon: `${ASSETS_ROOT}/Patrik/base.png`,
+      src: `${CHARACTERS_ROOT}/Patrik/spritesheet_walk_8dir.png`,
+      icon: `${CHARACTERS_ROOT}/Patrik/base.png`,
       fw: 60,
       fh: 66,
       frames: 4,
@@ -870,8 +871,8 @@
     },
     malgosia: {
       type: "walk8",
-      src: `${ASSETS_ROOT}/malgosia/spritesheet_walk_8dir.png`,
-      icon: `${ASSETS_ROOT}/malgosia/base.png`,
+      src: `${CHARACTERS_ROOT}/malgosia/spritesheet_walk_8dir.png`,
+      icon: `${CHARACTERS_ROOT}/malgosia/base.png`,
       fw: 40,
       fh: 62,
       frames: 4,
@@ -882,8 +883,8 @@
     },
     jas: {
       type: "walk8",
-      src: `${ASSETS_ROOT}/jas/spritesheet_walk_8dir.png`,
-      icon: `${ASSETS_ROOT}/jas/base.png`,
+      src: `${CHARACTERS_ROOT}/jas/spritesheet_walk_8dir.png`,
+      icon: `${CHARACTERS_ROOT}/jas/base.png`,
       fw: 40,
       fh: 62,
       frames: 4,
@@ -894,8 +895,8 @@
     },
     bliznieta: {
       type: "idle",
-      src: `${ASSETS_ROOT}/bliznieta/spritesheet_idle.png`,
-      icon: `${ASSETS_ROOT}/bliznieta/base.png`,
+      src: `${CHARACTERS_ROOT}/bliznieta/spritesheet_idle.png`,
+      icon: `${CHARACTERS_ROOT}/bliznieta/base.png`,
       fw: 80,
       fh: 78,
       frames: 4,
@@ -904,8 +905,8 @@
     },
     drwal: {
       type: "walk8",
-      src: `${ASSETS_ROOT}/drwal/spritesheet_walk_8dir.png`,
-      icon: `${ASSETS_ROOT}/drwal/base.png`,
+      src: `${CHARACTERS_ROOT}/drwal/spritesheet_walk_8dir.png`,
+      icon: `${CHARACTERS_ROOT}/drwal/base.png`,
       fw: 64,
       fh: 74,
       frames: 4,
@@ -916,8 +917,8 @@
     },
     kruk: {
       type: "walk8",
-      src: `${ASSETS_ROOT}/kruk/spritesheet_walk_8dir.png`,
-      icon: `${ASSETS_ROOT}/kruk/base.png`,
+      src: `${CHARACTERS_ROOT}/kruk/spritesheet_walk_8dir.png`,
+      icon: `${CHARACTERS_ROOT}/kruk/base.png`,
       fw: 52,
       fh: 52,
       frames: 4,
@@ -929,8 +930,8 @@
     },
     czarownica: {
       type: "idle",
-      src: `${ASSETS_ROOT}/czarownica/spritesheet_idle.png`,
-      icon: `${ASSETS_ROOT}/czarownica/base.png`,
+      src: `${CHARACTERS_ROOT}/czarownica/spritesheet_idle.png`,
+      icon: `${CHARACTERS_ROOT}/czarownica/base.png`,
       fw: 58,
       fh: 74,
       frames: 4,
@@ -1920,7 +1921,7 @@
   // ============================================================================
   // STATYCZNE SCENY WYDARZEŃ I ZAKOŃCZEŃ (ILUSTRACJA + MAŁE PERGAMINOWE POLE OPISU)
   // ============================================================================
-  const CUTSCENE_IMAGE_DIR = "../zdjecia_wydarzen_czerwony_kaptorek/";
+  const CUTSCENE_IMAGE_DIR = "assets/scenes/ksiega_1_czerwony_kapturek/";
   const CUTSCENE_STATIC_SCENES = {
     poswiecenie_patrika: {
       src: `${CUTSCENE_IMAGE_DIR}poswiecenie_patrika.jpeg`,
@@ -8064,7 +8065,7 @@
   }
 
   // ============================================================================
-  // INICJALIZACJA MODUŁU KSIĘGI II (Jaś i Małgosia — book2_hansel.js)
+  // INICJALIZACJA MODUŁU KSIĘGI II (Jaś i Małgosia — js/book2_hansel.js)
   // ============================================================================
   const book2Module = window.Book2Hansel
     ? window.Book2Hansel.createBook2Module({
